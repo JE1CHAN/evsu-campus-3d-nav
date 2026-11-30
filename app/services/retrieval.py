@@ -12,7 +12,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, contains_eager
 
 from app.models.entities import Building, Faculty, Room
-from app.schemas.chat import SourceRef
+from app.schemas.chat import ShowOnMap, SourceRef
 
 # Words that carry no search value. Includes a few Tagalog/Waray/Cebuano question words,
 # and "building"/"room" because nearly every record contains them (they'd match everything).
@@ -21,6 +21,7 @@ STOPWORDS = {
     "where", "what", "when", "who", "which", "how", "can", "does", "do", "i", "me", "my",
     "find", "located", "location", "there", "this", "that", "with", "from", "please",
     "building", "room", "office",
+    "tell", "about", "show", "take", "go", "get", "here",
     "ano", "saan", "nasaan", "asa", "diin", "ngain", "ang", "ng", "sa", "ba", "po", "an", "hin",
 }
 
@@ -43,6 +44,16 @@ class RetrievedContext:
     buildings: list[Building] = field(default_factory=list)
     rooms: list[Room] = field(default_factory=list)
     faculty: list[Faculty] = field(default_factory=list)
+    # The one building this question is mostly about (used for "Show on map"), or None.
+    focus_building: Building | None = None
+    # True when the question named that building (whole word), e.g. "Find the IT Building".
+    name_matched: bool = False
+
+    def show_on_map(self) -> ShowOnMap | None:
+        b = self.focus_building
+        if b is None or not b.spline_object_name:
+            return None
+        return ShowOnMap(building_id=b.id, object_name=b.spline_object_name, name=b.name)
 
     @property
     def is_empty(self) -> bool:
@@ -79,6 +90,12 @@ class RetrievedContext:
         return sources
 
 
+def _name_score(building: Building, keywords: list[str]) -> int:
+    """How many keywords are whole words of the building's name ('IT Building' + 'it' -> 1)."""
+    tokens = set(re.findall(r"[a-z0-9]+", building.name.lower()))
+    return sum(1 for kw in keywords if kw in tokens)
+
+
 def _matches_any(columns, keywords: list[str]):
     """(col1 LIKE %kw1% OR col2 LIKE %kw1% OR col1 LIKE %kw2% ...).
     Keywords are letters/digits only (see extract_keywords), so no LIKE wildcards can sneak in;
@@ -99,16 +116,21 @@ def retrieve_context(
 
     keywords = extract_keywords(question)
     if not keywords:
+        # "Tell me about this building": nothing to search for, so the selected building is the focus.
+        ctx.focus_building = ctx.buildings[0] if ctx.buildings else None
         return ctx
 
     # --- buildings ---
     building_stmt = (
         select(Building)
         .where(_matches_any([Building.name, Building.description], keywords))
-        .limit(3)
+        .limit(20)
     )
+    # Best name match first, so "Where is the IT Building?" ranks the IT Building above
+    # buildings that merely mention "it" somewhere in their description.
+    keyword_buildings = sorted(db.scalars(building_stmt), key=lambda b: -_name_score(b, keywords))
     known_ids = {b.id for b in ctx.buildings}
-    ctx.buildings += [b for b in db.scalars(building_stmt) if b.id not in known_ids]
+    ctx.buildings += [b for b in keyword_buildings[:3] if b.id not in known_ids]
 
     # --- rooms (joined to their building so we can print "IT Building, Room 101") ---
     room_stmt = (
@@ -134,5 +156,16 @@ def retrieve_context(
     if building_id is not None:
         faculty_stmt = faculty_stmt.where(Room.building_id == building_id)
     ctx.faculty = list(db.scalars(faculty_stmt))
+
+    # --- which building should "Show on map" point at? ---
+    best = keyword_buildings[0] if keyword_buildings else None
+    if best and _name_score(best, keywords) > 0:
+        ctx.focus_building, ctx.name_matched = best, True
+    elif ctx.rooms:
+        ctx.focus_building = ctx.rooms[0].building
+    elif any(f.room for f in ctx.faculty):
+        ctx.focus_building = next(f.room.building for f in ctx.faculty if f.room)
+    elif best:
+        ctx.focus_building = best  # only a partial text match, still the closest guess
 
     return ctx

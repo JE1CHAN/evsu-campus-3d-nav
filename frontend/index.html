@@ -1,72 +1,172 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>EVSU-OC 3D Campus Navigator</title>
-  <link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/style.css">
+  <!-- user-scalable=no: kiosk. The page itself must not pinch-zoom; the 3D canvas handles its own pinch. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>EVSU-OC Campus Navigator</title>
+  <meta name="description" content="Find any building, room, or office on the EVSU Ormoc Campus.">
 
-  <!-- Lets the browser resolve `import ... from 'three'` to our local copy (no CDN needed on demo day).
-       Must appear BEFORE any module script. -->
+  <link rel="preload" href="vendor/fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="vendor/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- three.js is vendored locally (no CDN), so the kiosk works offline. -->
   <script type="importmap">
-    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/addons/" } }
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
   </script>
 </head>
 <body>
-  <header>
-  <h1>EVSU-OC 3D Campus Navigator</h1>
-  <!-- Temporary: this button moves into the left rail in Step 2 -->
-  <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false">
-    <span class="icon" data-theme-icon aria-hidden="true"></span>
-    <span data-theme-label>Dark mode</span>
-  </button>
-</header>
 
-  <main>
-    <section class="map" aria-labelledby="map-heading">
-      <h2 id="map-heading">Campus map</h2>
-      <canvas id="campus-canvas" tabindex="0"
-              aria-label="Interactive 3D campus map. Drag to rotate, scroll to zoom, click a building. The building list below does the same by keyboard."></canvas>
-      <p id="map-status" role="status">Loading 3D map…</p>
+<div class="app">
 
-      <!-- Keyboard / screen-reader friendly alternative to clicking the 3D canvas -->
-      <nav aria-label="Buildings">
-        <ul id="building-list"></ul>
-      </nav>
-    </section>
+  <!-- ============================ Left rail ============================ -->
+  <nav class="rail" id="rail" aria-label="Main" data-expanded="false">
+    <div class="rail__top">
+      <button class="rail__menu" id="rail-menu" type="button" aria-expanded="false" aria-controls="rail">
+        <span data-icon="menu" data-icon-size="28"></span>
+        <span class="sr-only">Expand menu</span>
+      </button>
+      <div class="brand">
+        <span class="brand__name">EVSU-OC</span>
+        <span class="brand__sub">Campus Navigator</span>
+      </div>
+    </div>
 
-    <aside class="panel" aria-labelledby="panel-title" aria-live="polite">
-      <h2 id="panel-title">Select a building</h2>
-      <p id="panel-description">Click a building on the map to see its rooms and faculty.</p>
-      <div id="panel-rooms"></div>
+    <ul class="rail__list">
+      <li><button class="rail__item" type="button" data-section="map" aria-current="true">
+        <span data-icon="map" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Map</span>
+      </button></li>
+      <li><button class="rail__item" type="button" data-section="buildings">
+        <span data-icon="building-2" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Buildings</span>
+      </button></li>
+      <li><button class="rail__item" type="button" data-section="offices">
+        <span data-icon="concierge-bell" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Offices &amp; Services</span>
+      </button></li>
+      <li><button class="rail__item" type="button" data-section="facilities">
+        <span data-icon="library" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Facilities</span>
+      </button></li>
+      <li><button class="rail__item" type="button" data-section="help">
+        <span data-icon="circle-help" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Help</span>
+      </button></li>
+    </ul>
+
+    <div class="rail__bottom">
+      <button class="rail__item" id="theme-toggle" type="button" aria-pressed="false">
+        <span class="t-icon-swap" id="theme-icons" data-state="a">
+          <span class="t-icon" data-icon-slot="a" data-icon="moon" data-icon-size="28"></span>
+          <span class="t-icon" data-icon-slot="b" data-icon="sun" data-icon-size="28"></span>
+        </span>
+        <span class="rail__label rail__label--hideable" id="theme-label">Dark mode</span>
+        <span class="rail__state" id="theme-state">Off</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ============================ Map stage ============================ -->
+  <main class="stage" id="stage">
+    <h1 class="sr-only">EVSU Ormoc Campus 3D map</h1>
+
+    <canvas id="campus-canvas" class="map-canvas" tabindex="0"
+            aria-label="Interactive 3D campus map. Drag to rotate, pinch or use the zoom buttons to zoom, tap a building for details."></canvas>
+
+    <!-- Gold pin, moved by JS to sit on the selected building -->
+    <div class="map-pin" id="map-pin" aria-hidden="true">
+      <span class="map-pin__icon" data-icon="map-pin" data-icon-size="48"></span>
+    </div>
+
+    <div class="map-controls" role="group" aria-label="Map controls">
+      <button class="map-btn" id="zoom-in" type="button" aria-label="Zoom in"><span data-icon="plus" data-icon-size="28"></span></button>
+      <button class="map-btn" id="zoom-out" type="button" aria-label="Zoom out"><span data-icon="minus" data-icon-size="28"></span></button>
+      <button class="map-btn" id="reset-view" type="button" aria-label="Reset map view"><span data-icon="locate-fixed" data-icon-size="28"></span></button>
+    </div>
+
+    <!-- Loader lives inside the map area so the rail stays usable -->
+    <div class="map-loader" id="map-loader" data-state="loading" role="status" aria-live="polite">
+      <div class="map-loader__body" id="loader-progress">
+        <p class="map-loader__status"><span id="loader-status">Loading campus map… 0%</span></p>
+        <div class="progress" role="progressbar" aria-label="Map download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loader-bar">
+          <span class="progress__fill" id="loader-fill"></span>
+        </div>
+      </div>
+      <div class="map-loader__error" id="loader-error" hidden>
+        <div class="map-loader__error-head">
+          <span data-icon="triangle-alert" data-icon-size="32"></span>
+          <h2>Map couldn't load</h2>
+        </div>
+        <p>Check that the kiosk is online, then try again.</p>
+        <button class="btn btn--solid" id="loader-retry" type="button">
+          <span data-icon="rotate-cw" data-icon-size="24"></span> Retry
+        </button>
+      </div>
+    </div>
+
+    <!-- Info panel: lists and building details. `inert` while closed. -->
+    <aside class="panel t-panel-slide" id="info-panel" data-open="false" inert aria-labelledby="panel-title">
+      <header class="panel__head">
+        <h2 id="panel-title" tabindex="-1">Buildings</h2>
+        <button class="icon-btn panel__close" id="panel-close" type="button" aria-label="Close panel (Esc)">
+          <span data-icon="x" data-icon-size="28"></span>
+        </button>
+      </header>
+      <div class="panel__body" id="panel-body"></div>
     </aside>
-
-    <section class="chat" aria-labelledby="chat-heading">
-      <h2 id="chat-heading">Ask the campus assistant</h2>
-      <ol id="chat-log" aria-live="polite"></ol>
-
-      <form id="chat-form">
-        <label for="chat-input">Your question</label>
-        <input id="chat-input" name="question" type="text" minlength="2" maxlength="500"
-               autocomplete="off" required placeholder="e.g. Where is the registrar?">
-        <button type="submit">Ask</button>
-      </form>
-
-      <h3>Trending questions</h3>
-      <ul id="trending-list"></ul>
-    </section>
   </main>
+</div>
 
-  <footer id="credits">
-    <!-- TODO (team): name the sources of the 3D model, e.g. "Campus model based on the EVSU-OC
-         Unity project by <seniors>" and, if any map data came from OpenStreetMap,
-         "Map data © OpenStreetMap contributors". -->
-    <small>3D model credits: <em>add your sources here</em></small>
-  </footer>
+<!-- ============================ Navi chat ============================ -->
+<button class="chat-toggle" id="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-panel">
+  <span class="t-icon-swap" id="chat-icons" data-state="a">
+    <span class="t-icon" data-icon-slot="a" data-icon="message-circle" data-icon-size="30"></span>
+    <span class="t-icon" data-icon-slot="b" data-icon="x" data-icon-size="30"></span>
+  </span>
+  <span class="sr-only" id="chat-toggle-label">Open chat with Navi</span>
+</button>
 
-  <script type="module" src="js/main.js"></script>
-  <script type="module" src="js/chat.js"></script>
-  <script type="module" src="js/theme.js"></script>
+<section class="chat t-panel-slide" id="chat-panel" data-open="false" inert aria-labelledby="chat-name">
+  <header class="chat__head">
+    <div class="chat__title">
+      <h2 class="chat__name" id="chat-name">Navi</h2>
+      <span class="chat__role">Your campus guide</span>
+    </div>
+    <button class="icon-btn" id="chat-close" type="button" aria-label="Close chat (Esc)">
+      <span data-icon="x" data-icon-size="28"></span>
+    </button>
+  </header>
+  <div class="chat__log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+  <form class="chat__form" id="chat-form" autocomplete="off">
+    <label class="sr-only" for="chat-input">Ask Navi a question</label>
+    <input id="chat-input" type="text" inputmode="search" enterkeyhint="send" placeholder="Ask a question" maxlength="300">
+    <button class="chat__send" id="chat-send" type="submit" aria-label="Send message"><span data-icon="send" data-icon-size="26"></span></button>
+  </form>
+</section>
+
+<!-- ============================ Welcome screen ============================ -->
+<div class="welcome t-stagger" id="welcome" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="welcome-title" data-state="visible">
+  <div class="welcome__inner">
+    <h2 class="welcome__title" id="welcome-title">
+      <span class="t-stagger-line t-stagger-line--1">Welcome to</span>
+      <span class="t-stagger-line t-stagger-line--2">Eastern Visayas State University</span>
+      <span class="t-stagger-line t-stagger-line--3">Ormoc Campus</span>
+    </h2>
+    <span class="welcome__rule" aria-hidden="true"></span>
+    <p class="welcome__lead t-stagger-line t-stagger-line--4">Find any building, room, or office in seconds.</p>
+    <button class="welcome__start" id="welcome-start" type="button">Tap anywhere to start</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

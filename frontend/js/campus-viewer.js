@@ -1,296 +1,366 @@
 /**
- * 3D campus viewer (three.js)
- * ---------------------------
- * Loads  models/campus.glb , lets the user orbit/zoom, and turns a CLICK on a building into
- * selectBuilding(<name of the clicked 3D object>)  ->  fetch() to FastAPI  ->  side panel.
+ * Map canvas (three.js)
+ * ---------------------
+ * Same job as before: load models/campus.glb, orbit/zoom, and turn a tap on a building into
+ * onBuildingClick(<name of the 3D object>). New in this version:
+ *   - load() reports real download progress and can be called again (Retry)
+ *   - applyTheme() changes background fog, light levels and the ground colour
+ *   - a gold DOM pin follows the selected building
+ *   - camera moves are short tweens (intro, reset, focus, zoom buttons)
+ *   - setInset() keeps the selected building visible beside the open info panel
  *
  * NAMING RULE (the whole bridge depends on it)
- *   Every clickable building in the .glb is an object named  building_<code>  (e.g. building_it)
- *   and the same string is stored in buildings.spline_object_name in MySQL.
- *   Use only lowercase letters, digits and underscores: three.js strips dots and spaces from
- *   names, so Blender's "building_it.001" would become "building_it001" and not match.
+ *   Every clickable building in the .glb is an object named  building_<code>  and the same
+ *   string is stored in buildings.spline_object_name in MySQL. Lowercase letters, digits and
+ *   underscores only: three.js strips dots and spaces from names.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { selectBuilding } from './building-panel.js';
-import { getTheme } from './theme.js';
+import { config, prefersReducedMotion } from './config.js';
 
-const MODEL_URL = 'models/campus.glb';
-const BUILDING_PREFIX = 'building_';
-const HIGHLIGHT_COLOR = 0x7a1f2b; // EVSU maroon
-const CLICK_MOVE_TOLERANCE_PX = 5; // pointer moved more than this = it was a drag, not a click
+const CLICK_MOVE_TOLERANCE_PX = 5; // pointer moved more than this = it was a drag, not a tap
+const INTRO_MS = 800;
+const MOVE_MS = 600;
+const ZOOM_MS = 250;
 
-const canvas = document.querySelector('#campus-canvas');
-const statusEl = document.querySelector('#map-status');
+const easeOut = (t) => 1 - Math.pow(1 - t, 4);
 
-// --- scene basics ---------------------------------------------------------------------
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xcfe3f1);
+/**
+ * @param {object} options
+ * @param {HTMLCanvasElement} options.canvas
+ * @param {HTMLElement} options.pin                  the gold pin element (moved with CSS variables)
+ * @param {(objectName: string) => void} options.onBuildingClick
+ */
+export function createMapCanvas({ canvas, pin, onBuildingClick }) {
+  // --- scene basics ------------------------------------------------------------------
+  const scene = new THREE.Scene();                       // no background: the canvas is transparent
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
+  camera.position.set(80, 90, 120);
 
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
-camera.position.set(80, 90, 120);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setClearColor(0x000000, 0);                   // page colour shows through
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // 3x phone screens: don't pay 9x pixels
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 1.7);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(100, 200, 80);
+  scene.add(hemi, sun);
 
-const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 1.6);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-sun.position.set(100, 200, 80);
-scene.add(sun);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI / 2 - 0.05;           // can't go below the ground
+  controls.listenToKeyEvents(canvas);                    // arrow keys pan when the canvas has focus
 
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI / 2 - 0.05; // can't go below the ground
-controls.listenToKeyEvents(canvas);          // arrow keys pan when the canvas has focus
+  let needsRender = true;
+  let modelRoot = null;
+  let radius = 100;                                      // rough size of the campus, set in frameModel
+  let defaultPose = null;                                // {position, target} of the default view
+  let selectColor = new THREE.Color(0x7b292b);
+  let theme = null;
 
-// --- render on demand: no GPU work while nothing moves (saves phone battery) ----------
-let needsRender = true;
-let focusTarget = null; // THREE.Vector3 the camera is gliding toward after a selection
+  // --- render on demand: no GPU work while nothing moves ------------------------------
+  let tween = null;
+  const inset = { left: 0, bottom: 0, toLeft: 0, toBottom: 0 };
 
-renderer.setAnimationLoop(() => {
-  const controlsMoved = controls.update(); // true while the user is dragging/damping
-  if (focusTarget) {
-    controls.target.lerp(focusTarget, 0.12);
-    if (controls.target.distanceTo(focusTarget) < 0.05) focusTarget = null;
+  function applyInset() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (Math.abs(inset.left) < 0.5 && Math.abs(inset.bottom) < 0.5) camera.clearViewOffset();
+    else camera.setViewOffset(w, h, -inset.left / 2, inset.bottom / 2, w, h); // shifts the picture away from the panel
+    camera.updateProjectionMatrix();
+  }
+
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    let changed = false;
+
+    if (tween) {
+      const t = Math.min(1, (now - tween.start) / tween.duration);
+      const e = easeOut(t);
+      camera.position.lerpVectors(tween.fromPos, tween.toPos, e);
+      controls.target.lerpVectors(tween.fromTarget, tween.toTarget, e);
+      if (t >= 1) tween = null;
+      changed = true;
+    }
+
+    if (inset.left !== inset.toLeft || inset.bottom !== inset.toBottom) {
+      const ease = prefersReducedMotion() ? 1 : 0.2;
+      inset.left += (inset.toLeft - inset.left) * ease;
+      inset.bottom += (inset.toBottom - inset.bottom) * ease;
+      if (Math.abs(inset.toLeft - inset.left) < 0.5) inset.left = inset.toLeft;
+      if (Math.abs(inset.toBottom - inset.bottom) < 0.5) inset.bottom = inset.toBottom;
+      applyInset();
+      changed = true;
+    }
+
+    if (controls.update() || changed || needsRender) {
+      renderer.render(scene, camera);
+      updatePin();
+      needsRender = false;
+    }
+  });
+
+  function resize() {
+    const { clientWidth: w, clientHeight: h } = canvas;
+    if (w === 0 || h === 0) return;
+    renderer.setSize(w, h, false);                       // false: CSS controls the size
+    camera.aspect = w / h;
+    applyInset();
     needsRender = true;
   }
-  if (controlsMoved || needsRender) {
-    renderer.render(scene, camera);
-    needsRender = false;
+  new ResizeObserver(resize).observe(canvas);
+
+  /** Move the camera and its target; instant when the visitor prefers reduced motion. */
+  function moveCamera(toPos, toTarget, duration) {
+    if (prefersReducedMotion() || duration === 0) {
+      camera.position.copy(toPos);
+      controls.target.copy(toTarget);
+      tween = null;
+    } else {
+      tween = {
+        fromPos: camera.position.clone(), toPos: toPos.clone(),
+        fromTarget: controls.target.clone(), toTarget: toTarget.clone(),
+        start: performance.now(), duration,
+      };
+    }
+    needsRender = true;
   }
-});
 
-function resize() {
-  const { clientWidth: w, clientHeight: h } = canvas;
-  if (w === 0 || h === 0) return;
-  renderer.setSize(w, h, false); // false: CSS controls the size
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  needsRender = true;
-}
-new ResizeObserver(resize).observe(canvas);
+  canvas.addEventListener('pointerdown', () => { tween = null; }); // touching the map cancels a glide
 
-// --- finding buildings inside the loaded model ---------------------------------------
-const buildingRoots = new Map(); // name -> top-level Object3D of that building
-let modelRoot = null;
+  // --- buildings -----------------------------------------------------------------------
+  const buildingRoots = new Map();
 
-function hasBuildingName(node) {
-  return node.name.startsWith(BUILDING_PREFIX);
-}
+  const hasBuildingName = (node) => node.name.startsWith(config.buildingPrefix);
 
-/** Walk UP from a clicked mesh and return the TOPMOST ancestor named building_*.
- *  (A building made of several materials becomes a group with children like building_it_1,
- *  so the topmost match is the real building.) */
-function findBuildingRoot(object) {
-  let found = null;
-  for (let node = object; node; node = node.parent) {
-    if (hasBuildingName(node)) found = node;
+  /** Walk UP from a clicked mesh and return the TOPMOST ancestor named building_*. */
+  function findBuildingRoot(object) {
+    let found = null;
+    for (let node = object; node; node = node.parent) if (hasBuildingName(node)) found = node;
+    return found;
   }
-  return found;
-}
 
-function indexBuildings() {
-  buildingRoots.clear();
-  modelRoot.traverse((node) => {
-    if (hasBuildingName(node) && findBuildingRoot(node) === node) buildingRoots.set(node.name, node);
-  });
-}
+  function indexBuildings() {
+    buildingRoots.clear();
+    modelRoot.traverse((node) => {
+      if (hasBuildingName(node) && findBuildingRoot(node) === node) buildingRoots.set(node.name, node);
+    });
+  }
 
-// --- highlight ------------------------------------------------------------------------
-// Materials are often shared between buildings, so we swap in a CLONE for the selected one
-// instead of tinting the shared material (which would light up every white building).
-let highlighted = null;
+  // --- ground tint (dark mode darkens the ground) --------------------------------------
+  let ground = null;
 
-
-// --- theme: the 3D scene follows light/dark ------------------------------------------
-const SCENE_THEME = {
-  light: { hemi: 1.6, sun: 1.8, ground: 1 },
-  dark:  { hemi: 0.55, sun: 0.7, ground: 0.45 }, // ground: brightness multiplier
-};
-let sceneRadius = 100;           // updated once the model has loaded
-const groundMaterials = [];
-
-/** Clone the ground materials once so tinting them never touches materials shared with buildings. */
-function prepareGround() {
-  groundMaterials.length = 0;
-  modelRoot.traverse((node) => {
-    if (!/^_?ground/i.test(node.name)) return; // "_GroundMap", "Ground", "ground"
-    node.traverse((mesh) => {
-      if (!mesh.isMesh || mesh.userData.groundPrepared) return;
-      mesh.userData.groundPrepared = true;
-      const cloned = [].concat(mesh.material).map((m) => m.clone());
-      mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
-      for (const m of cloned) {
-        if (!m.color) continue;
-        m.userData.baseColor = m.color.clone();
-        groundMaterials.push(m);
+  /** The ground is the biggest flat mesh that is not a building. */
+  function findGround() {
+    ground = null;
+    const total = new THREE.Box3().setFromObject(modelRoot).getSize(new THREE.Vector3());
+    const flatLimit = Math.max(total.x, total.z) * 0.05;
+    let bestArea = 0;
+    const size = new THREE.Vector3();
+    modelRoot.traverse((node) => {
+      if (!node.isMesh || findBuildingRoot(node) || Array.isArray(node.material)) return;
+      new THREE.Box3().setFromObject(node).getSize(size);
+      if (size.y <= flatLimit && size.x * size.z > bestArea) {
+        bestArea = size.x * size.z;
+        ground = node;
       }
     });
+    if (ground) {
+      ground.material = ground.material.clone();
+      ground.userData.baseColor = ground.material.color.clone();
+    }
+  }
+
+  // --- highlight -----------------------------------------------------------------------
+  // Materials are shared between buildings, so the selected one gets CLONES to tint.
+  let highlighted = null;
+
+  function setHighlight(root) {
+    if (highlighted) {
+      highlighted.traverse((n) => {
+        if (n.isMesh && n.userData.originalMaterial) {
+          n.material.dispose?.();
+          n.material = n.userData.originalMaterial;
+          delete n.userData.originalMaterial;
+        }
+      });
+      highlighted = null;
+    }
+    if (root) {
+      root.traverse((n) => {
+        if (!n.isMesh) return;
+        n.userData.originalMaterial = n.material;
+        const clone = n.material.clone();
+        if (clone.emissive) {
+          clone.emissive.copy(selectColor);
+          clone.emissiveIntensity = 0.6;
+        }
+        n.material = clone;
+      });
+      highlighted = root;
+    }
+    needsRender = true;
+  }
+
+  // --- pin -----------------------------------------------------------------------------
+  let pinAnchor = null;
+  const pinVector = new THREE.Vector3();
+
+  function updatePin() {
+    if (!pinAnchor) { pin.dataset.visible = 'false'; return; }
+    pinVector.copy(pinAnchor).project(camera);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    pin.style.setProperty('--x', `${(pinVector.x * 0.5 + 0.5) * w}px`);
+    pin.style.setProperty('--y', `${(-pinVector.y * 0.5 + 0.5) * h}px`);
+    pin.dataset.visible = String(pinVector.z < 1);       // false when the point is behind the camera
+  }
+
+  // --- clicking (a tap, not an orbit-drag) ---------------------------------------------
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+
+  function pickBuilding(clientX, clientY) {
+    if (!modelRoot) return null;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObject(modelRoot, true)[0];
+    return hit ? findBuildingRoot(hit.object) : null;    // trees, roads, ground -> null
+  }
+
+  let pointerStart = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    pointerStart = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
   });
-}
-
-function applyTheme() {
-  const t = SCENE_THEME[getTheme()] ?? SCENE_THEME.light;
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--scene-bg').trim() || '#e9e4da';
-  scene.background = new THREE.Color(bg);
-  scene.fog = new THREE.Fog(bg, sceneRadius * 1.5, sceneRadius * 5); // fades only the far edges
-  hemi.intensity = t.hemi;
-  sun.intensity = t.sun;
-  for (const m of groundMaterials) m.color.copy(m.userData.baseColor).multiplyScalar(t.ground);
-  needsRender = true;
-}
-document.addEventListener('theme-changed', applyTheme);
-applyTheme();
-function setHighlight(root) {
-  if (highlighted) {
-    highlighted.traverse((n) => {
-      if (n.isMesh && n.userData.originalMaterial) {
-        n.material.dispose?.();
-        n.material = n.userData.originalMaterial;
-        delete n.userData.originalMaterial;
-      }
-    });
-    highlighted = null;
-  }
-  if (root) {
-    root.traverse((n) => {
-      if (!n.isMesh) return;
-      n.userData.originalMaterial = n.material;
-      const clone = n.material.clone();
-      if (clone.emissive) {
-        clone.emissive.setHex(HIGHLIGHT_COLOR);
-        clone.emissiveIntensity = 0.6;
-      }
-      n.material = clone;
-    });
-    highlighted = root;
-  }
-  needsRender = true;
-}
-
-// The panel announces every selection (3D click OR menu button), so both stay in sync.
-document.addEventListener('building-selected', (event) => {
-  const root = buildingRoots.get(event.detail.spline_object_name);
-  setHighlight(root ?? null);
-  if (root) {
-    focusTarget = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
-  }
-});
-
-// --- clicking (distinguish a click from an orbit-drag) --------------------------------
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-
-/** @returns {THREE.Object3D|null} the building under the screen position, if any */
-function pickBuilding(clientX, clientY) {
-  if (!modelRoot) return null;
-  const rect = canvas.getBoundingClientRect();
-  pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-  raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObject(modelRoot, true)[0]; // nearest surface only
-  return hit ? findBuildingRoot(hit.object) : null;      // trees/roads/ground -> null
-}
-
-let pointerStart = null;
-canvas.addEventListener('pointerdown', (e) => {
-  pointerStart = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
-});
-canvas.addEventListener('pointerup', (e) => {
-  if (!pointerStart) return;
-  const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
-  pointerStart = null;
-  if (moved > CLICK_MOVE_TOLERANCE_PX) return; // that was an orbit/pan, not a click
-  const root = pickBuilding(e.clientX, e.clientY);
-  if (root) selectBuilding(root.name);
-});
-
-// Pointer cursor over buildings (throttled to one raycast per frame).
-let hoverQueued = false;
-canvas.addEventListener('pointermove', (e) => {
-  if (hoverQueued || e.buttons !== 0) return;
-  hoverQueued = true;
-  requestAnimationFrame(() => {
-    hoverQueued = false;
-    canvas.style.cursor = pickBuilding(e.clientX, e.clientY) ? 'pointer' : '';
+  canvas.addEventListener('pointerup', (e) => {
+    if (!pointerStart) return;
+    const moved = Math.hypot(e.clientX - pointerStart.x, e.clientY - pointerStart.y);
+    pointerStart = null;
+    if (moved > CLICK_MOVE_TOLERANCE_PX) return;
+    const root = pickBuilding(e.clientX, e.clientY);
+    if (root) onBuildingClick(root.name);
   });
-});
 
-// --- loading --------------------------------------------------------------------------
-/** Frame the whole model: camera looks at its centre from a distance that fits it. */
-function frameModel(root) {
-  const box = new THREE.Box3().setFromObject(root);
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const entrance = root.getObjectByName('entrance');
-  const radius = Math.max(size.x, size.z, 1);
-  if (entrance) {
-    const entranceBounds = new THREE.Box3().setFromObject(entrance);
-    const entrancePosition = entranceBounds.getCenter(new THREE.Vector3());
-    const outsideDirection = new THREE.Vector3(
-      entrancePosition.x - center.x,
-      0,
-      entrancePosition.z - center.z,
-    ).normalize();
-    const eyePosition = entrancePosition.clone().addScaledVector(outsideDirection, radius * 0.065);
-    eyePosition.y = entranceBounds.min.y + 1.65;
-    const lookTarget = entrancePosition.clone().addScaledVector(outsideDirection, -radius * 0.05);
-    lookTarget.y = eyePosition.y + 0.4;
-
-    controls.target.copy(lookTarget);
-    camera.position.copy(eyePosition);
-    controls.minDistance = Math.max(2, radius * 0.025);
-    camera.near = 0.1;
-  } else {
-    controls.target.copy(center);
-    const viewDirection = new THREE.Vector3(0.6, 0.8, 0.9).normalize();
-    camera.position.copy(center).addScaledVector(viewDirection, radius * 0.95);
+  // --- views ---------------------------------------------------------------------------
+  function frameModel(root) {
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    radius = Math.max(size.x, size.z, 1);
+    const position = new THREE.Vector3(center.x + radius * 0.6, center.y + radius * 0.8, center.z + radius * 0.9);
     controls.minDistance = radius * 0.15;
+    controls.maxDistance = radius * 2.5;
     camera.near = radius / 500;
+    camera.far = radius * 20;
+    camera.updateProjectionMatrix();
+    defaultPose = { position, target: center.clone() };
+    camera.position.copy(position);
+    controls.target.copy(center);
+    controls.update();
+    updateFog();
   }
-  controls.maxDistance = radius * 2.5;
-  camera.far = radius * 20;
-  camera.updateProjectionMatrix();
-  controls.update();
-}
 
-function loadModel() {
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader().setDecoderPath('vendor/addons/libs/draco/gltf/'); // for Draco-compressed .glb
-  loader.setDRACOLoader(draco);
+  function updateFog() {
+    if (!theme) return;
+    scene.fog = new THREE.Fog(new THREE.Color(theme.bg), radius * 2.2, radius * 5);
+  }
 
-  loader.load(
-    MODEL_URL,
-    (gltf) => {
-      modelRoot = gltf.scene;
-      scene.add(modelRoot);
-      indexBuildings();
-      const modelSize = new THREE.Box3().setFromObject(modelRoot).getSize(new THREE.Vector3());
-      sceneRadius = Math.max(modelSize.x, modelSize.z, 1);
-      prepareGround();
-      applyTheme();
-      frameModel(modelRoot);
+  // --- public API ----------------------------------------------------------------------
+  return {
+    /** Download + parse the model. Rejects on failure; calling it again is the Retry. */
+    load({ onProgress, onParsing } = {}) {
+      return new Promise((resolve, reject) => {
+        if (modelRoot) { scene.remove(modelRoot); modelRoot = null; }
+        const draco = new DRACOLoader().setDecoderPath('vendor/addons/libs/draco/gltf/');
+        const loader = new GLTFLoader().setDRACOLoader(draco);
+        loader.load(
+          config.modelUrl,
+          (gltf) => {
+            modelRoot = gltf.scene;
+            scene.add(modelRoot);
+            indexBuildings();
+            findGround();
+            frameModel(modelRoot);
+            if (theme) this.applyTheme(theme);
+            draco.dispose();
+            console.info('Clickable buildings:', [...buildingRoots.keys()]);
+            resolve({ buildings: buildingRoots.size });
+          },
+          (event) => {
+            onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
+            if (event.lengthComputable && event.loaded >= event.total) onParsing?.();
+          },
+          (error) => { draco.dispose(); reject(error); },
+        );
+      });
+    },
+
+    /** tokens: {bg, hemi, sun, groundTint, select} from readSceneTokens() */
+    applyTheme(tokens) {
+      theme = tokens;
+      hemi.intensity = tokens.hemi;
+      sun.intensity = tokens.sun;
+      selectColor = new THREE.Color(tokens.select);
+      updateFog();
+      if (ground) ground.material.color.copy(ground.userData.baseColor).multiply(new THREE.Color(tokens.groundTint));
+      if (highlighted) setHighlight(highlighted);        // re-tint the selected building
       needsRender = true;
-      draco.dispose();
-      statusEl.textContent = buildingRoots.size
-        ? `3D map ready. Click a building (${buildingRoots.size} clickable).`
-        : `3D map loaded, but no objects are named "${BUILDING_PREFIX}…" so nothing is clickable yet.`;
-      console.info('Clickable buildings:', [...buildingRoots.keys()]);
     },
-    (progress) => {
-      // `total` is 0 when the server doesn't send Content-Length (then just show megabytes).
-      const loaded = (progress.loaded / 1e6).toFixed(1);
-      statusEl.textContent = progress.total
-        ? `Loading 3D map… ${Math.round((progress.loaded / progress.total) * 100)}%`
-        : `Loading 3D map… ${loaded} MB`;
-    },
-    (error) => {
-      console.error(error);
-      statusEl.textContent = `3D map unavailable (could not load ${MODEL_URL}). Use the building list below.`;
-    },
-  );
-}
 
-loadModel();
+    /** Select + show a building: highlight, pin, and glide the camera to it. */
+    focusBuilding(objectName) {
+      const root = buildingRoots.get(objectName);
+      setHighlight(root ?? null);
+      if (!root) { pinAnchor = null; needsRender = true; return false; }
+      const box = new THREE.Box3().setFromObject(root);
+      const center = box.getCenter(new THREE.Vector3());
+      pinAnchor = new THREE.Vector3(center.x, box.max.y, center.z);
+
+      const offset = camera.position.clone().sub(controls.target);
+      const maxDistance = radius * 0.7;                  // come closer if the view is far away
+      if (offset.length() > maxDistance) offset.setLength(maxDistance);
+      moveCamera(center.clone().add(offset), center, MOVE_MS);
+      return true;
+    },
+
+    clearSelection() {
+      setHighlight(null);
+      pinAnchor = null;
+      needsRender = true;
+    },
+
+    resetView({ animate = true } = {}) {
+      if (defaultPose) moveCamera(defaultPose.position, defaultPose.target, animate ? MOVE_MS : 0);
+    },
+
+    /** Ease from a wider, higher view into the default view (after the loader fades). */
+    playIntro() {
+      if (!defaultPose) return;
+      const from = defaultPose.position.clone().sub(defaultPose.target).multiplyScalar(1.4).add(defaultPose.target);
+      from.y += radius * 0.25;
+      camera.position.copy(from);
+      controls.target.copy(defaultPose.target);
+      moveCamera(defaultPose.position, defaultPose.target, INTRO_MS);
+    },
+
+    zoomBy(factor) {
+      const offset = camera.position.clone().sub(controls.target);
+      const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+      offset.setLength(distance);
+      moveCamera(controls.target.clone().add(offset), controls.target, ZOOM_MS);
+    },
+
+    /** Leave room for the info panel: {left} on wide screens, {bottom} on phones (pixels). */
+    setInset({ left = 0, bottom = 0 } = {}) {
+      inset.toLeft = left;
+      inset.toBottom = bottom;
+      needsRender = true;
+    },
+
+    get hasModel() { return Boolean(modelRoot); },
+  };
+}
