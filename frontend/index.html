@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>EVSU-OC 3D Campus Navigator</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/style.css">
 
   <!-- Lets the browser resolve `import ... from 'three'` to our local copy (no CDN needed on demo day).
        Must appear BEFORE any module script. -->
@@ -14,8 +15,13 @@
 </head>
 <body>
   <header>
-    <h1>EVSU-OC 3D Campus Navigator</h1>
-  </header>
+  <h1>EVSU-OC 3D Campus Navigator</h1>
+  <!-- Temporary: this button moves into the left rail in Step 2 -->
+  <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false">
+    <span class="icon" data-theme-icon aria-hidden="true"></span>
+    <span data-theme-label>Dark mode</span>
+  </button>
+</header>
 
   <main>
     <section class="map" aria-labelledby="map-heading">
@@ -61,5 +67,6 @@
 
   <script type="module" src="js/main.js"></script>
   <script type="module" src="js/chat.js"></script>
+  <script type="module" src="js/theme.js"></script>
 </body>
 </html>

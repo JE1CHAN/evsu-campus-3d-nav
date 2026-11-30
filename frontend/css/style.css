@@ -1,43 +1,58 @@
-:root {
-  --maroon: #7a1f2b;
-  --bg: #f6f4f2;
-  --card: #ffffff;
-  --text: #1f1d1d;
-  --muted: #6b6464;
-  --border: #ddd6d2;
-  color-scheme: light dark;
-}
+/* Layout + components. Colors, fonts and spacing come from tokens.css. */
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #171414;
-    --card: #231f1f;
-    --text: #f1ecea;
-    --muted: #b3aaa7;
-    --border: #3a3333;
-  }
-}
+*, *::before, *::after { box-sizing: border-box; }
 
-* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-body);
+  font-size: 1.125rem;            /* 18px: readable at arm's length */
+  line-height: 1.5;
   background: var(--bg);
   color: var(--text);
+  /* kiosk: no text selection, no double-tap zoom, no bounce */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  transition: background-color var(--t) linear, color var(--t) linear;
 }
+input, textarea { -webkit-user-select: text; user-select: text; }
 
+/* ---------- type ---------- */
+h1, h2, h3 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--heading);
+  margin: 0 0 var(--s3);
+  text-align: left;
+}
+h1 { font-size: clamp(1.5rem, 2.2vw, 2rem); }
+h2 { font-size: 1.5rem; }
+h3 { font-size: 1.25rem; }
+
+#map-status, .muted { color: var(--muted); }
+
+/* ---------- header (temporary: becomes the left rail in Step 2) ---------- */
 header {
-  background: var(--maroon);
-  color: #fff;
-  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  background: var(--secondary);
+  color: var(--on-secondary);
+  padding: var(--s3) var(--s6);
 }
-header h1 { margin: 0; font-size: 1.25rem; }
+header h1 { margin: 0; color: var(--on-secondary); }
 
+/* ---------- layout ---------- */
 main {
   display: grid;
-  gap: 1rem;
-  padding: 1rem;
+  gap: var(--s4);
+  padding: var(--s4);
   grid-template-columns: 2fr 1fr;
   grid-template-areas: "map panel" "map chat";
 }
@@ -45,56 +60,105 @@ main {
 .panel { grid-area: panel; }
 .chat  { grid-area: chat; }
 
-/* On phones: one column, map first */
 @media (max-width: 800px) {
   main { grid-template-columns: 1fr; grid-template-areas: "map" "panel" "chat"; }
 }
 
 .map, .panel, .chat {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: var(--s4);
+  transition: background-color var(--t) linear;
 }
 
-h2 { margin-top: 0; font-size: 1.1rem; }
-
+/* ---------- 3D canvas ---------- */
 #campus-canvas {
   width: 100%;
   height: 55vh;
   min-height: 280px;
   display: block;
-  border-radius: 0.5rem;
-  background: #00000014;
+  border-radius: var(--radius);
+  background: var(--scene-bg);
+  touch-action: none;             /* pinch + drag inside the canvas controls the map */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-#map-status, .muted { color: var(--muted); font-size: 0.9rem; }
-
-#building-list, #trending-list { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-
+/* ---------- buttons ---------- */
 button {
   font: inherit;
+  font-weight: 600;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 var(--s4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
   cursor: pointer;
-  border: 1px solid var(--maroon);
+  border: 2px solid var(--secondary-text);
+  border-radius: var(--radius);
   background: transparent;
-  color: var(--maroon);
-  padding: 0.4rem 0.8rem;
-  border-radius: 999px;
+  color: var(--secondary-text);
+  transition: background-color var(--t) linear, color var(--t) linear, border-color var(--t) linear;
 }
-button:hover, button:focus-visible { background: var(--maroon); color: #fff; }
-@media (prefers-color-scheme: dark) { button { color: #f0b9c0; border-color: #f0b9c0; } }
+button:hover  { background: var(--hover); }
+button:active { background: var(--secondary); color: var(--on-secondary); border-color: var(--secondary); }
 
-#chat-log { list-style: none; padding: 0; max-height: 260px; overflow-y: auto; }
-#chat-log li { margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--bg); }
-#chat-log li.user { border-left: 3px solid var(--maroon); }
+.icon { display: inline-flex; }
+.icon svg { width: 24px; height: 24px; flex: none; }
 
-#chat-form { display: grid; gap: 0.4rem; }
+/* the one primary action in this view */
+#chat-form button { justify-self: start; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#chat-form button:hover,
+#chat-form button:active { background: var(--accent); border-color: var(--on-accent); color: var(--on-accent); }
+
+.theme-toggle { border-color: var(--on-secondary); color: var(--on-secondary); }
+.theme-toggle:hover  { background: var(--secondary-hover); }
+.theme-toggle:active { background: var(--on-secondary); color: var(--secondary); border-color: var(--on-secondary); }
+
+/* Focus: dark ring + gold ring, so it is visible on light AND dark backgrounds */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+/* ---------- lists ---------- */
+#building-list, #trending-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--s4) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+/* ---------- chat (moves to a floating widget in Step 5) ---------- */
+#chat-log { list-style: none; padding: 0; margin: 0 0 var(--s4); max-height: 260px; overflow-y: auto; }
+#chat-log li { margin: var(--s2) 0; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--bg); }
+#chat-log li.user { border-left: 4px solid var(--secondary-text); }
+
+#chat-form { display: grid; gap: var(--s2); }
+#chat-form label { font-weight: 600; }
 #chat-form input {
-  font: inherit; padding: 0.5rem; border: 1px solid var(--border);
-  border-radius: 0.5rem; background: var(--bg); color: inherit;
+  font: inherit;
+  min-height: var(--tap);
+  padding: var(--s2) var(--s3);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
 }
-#chat-form button { justify-self: start; background: var(--maroon); color: #fff; }
 
-#campus-canvas:focus-visible { outline: 3px solid var(--maroon); outline-offset: 2px; }
+footer { padding: var(--s2) var(--s4) var(--s4); color: var(--muted); }
 
-footer { padding: 0.5rem 1rem 1rem; color: var(--muted); }
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

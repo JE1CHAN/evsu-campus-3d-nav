@@ -1,0 +1,71 @@
+/* Design tokens. Every color, font, space and timing used by the kiosk lives here. */
+
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("../fonts/SourceSerif4.ttf") format("truetype");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Public Sans";
+  src: url("../fonts/PublicSans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* fonts */
+  --font-heading: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* spacing (4px steps), shape, touch size */
+  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
+  --s6: 24px; --s8: 32px; --s12: 48px;
+  --radius: 4px;
+  --tap: 48px;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t: 100ms; /* hover / press / theme switch (must stay <= 150ms) */
+
+  /* same in both themes */
+  --secondary: #7b292b;        /* maroon */
+  --secondary-hover: #8f3a3d;
+  --on-secondary: #ffffff;
+  --on-secondary-muted: #e8cfcf;
+  --accent: #f5c400;           /* gold: fills, pins, focus rings, progress */
+  --on-accent: #1c1917;        /* dark text on gold */
+}
+
+/* ---------- light (default) ---------- */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --hover: #f0ebe3;
+  --text: #1c1917;
+  --muted: #5e5753;
+  --border: #8a817b;
+  --heading: #7b292b;
+  --secondary-text: #7b292b;   /* maroon text/icons on the page background */
+  --scene-bg: #e9e4da;         /* 3D map background */
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- dark ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141110;
+  --surface: #1e1a18;
+  --hover: #2a2523;
+  --text: #f5f1ea;
+  --muted: #b5ada6;
+  --border: #7a716b;
+  --heading: #d98a8c;          /* lighter maroon tint */
+  --secondary-text: #d98a8c;
+  --scene-bg: #1b1715;
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
+}

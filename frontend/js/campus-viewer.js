@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { selectBuilding } from './building-panel.js';
+import { getTheme } from './theme.js';
 
 const MODEL_URL = 'models/campus.glb';
 const BUILDING_PREFIX = 'building_';
@@ -34,7 +35,8 @@ camera.position.set(80, 90, 120);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // 3x phone screens: don't pay 9x pixels
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 1.6));
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 1.6);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
 sun.position.set(100, 200, 80);
 scene.add(sun);
@@ -102,6 +104,46 @@ function indexBuildings() {
 // instead of tinting the shared material (which would light up every white building).
 let highlighted = null;
 
+
+// --- theme: the 3D scene follows light/dark ------------------------------------------
+const SCENE_THEME = {
+  light: { hemi: 1.6, sun: 1.8, ground: 1 },
+  dark:  { hemi: 0.55, sun: 0.7, ground: 0.45 }, // ground: brightness multiplier
+};
+let sceneRadius = 100;           // updated once the model has loaded
+const groundMaterials = [];
+
+/** Clone the ground materials once so tinting them never touches materials shared with buildings. */
+function prepareGround() {
+  groundMaterials.length = 0;
+  modelRoot.traverse((node) => {
+    if (!/^_?ground/i.test(node.name)) return; // "_GroundMap", "Ground", "ground"
+    node.traverse((mesh) => {
+      if (!mesh.isMesh || mesh.userData.groundPrepared) return;
+      mesh.userData.groundPrepared = true;
+      const cloned = [].concat(mesh.material).map((m) => m.clone());
+      mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
+      for (const m of cloned) {
+        if (!m.color) continue;
+        m.userData.baseColor = m.color.clone();
+        groundMaterials.push(m);
+      }
+    });
+  });
+}
+
+function applyTheme() {
+  const t = SCENE_THEME[getTheme()] ?? SCENE_THEME.light;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--scene-bg').trim() || '#e9e4da';
+  scene.background = new THREE.Color(bg);
+  scene.fog = new THREE.Fog(bg, sceneRadius * 1.5, sceneRadius * 5); // fades only the far edges
+  hemi.intensity = t.hemi;
+  sun.intensity = t.sun;
+  for (const m of groundMaterials) m.color.copy(m.userData.baseColor).multiplyScalar(t.ground);
+  needsRender = true;
+}
+document.addEventListener('theme-changed', applyTheme);
+applyTheme();
 function setHighlight(root) {
   if (highlighted) {
     highlighted.traverse((n) => {
@@ -225,6 +267,10 @@ function loadModel() {
       modelRoot = gltf.scene;
       scene.add(modelRoot);
       indexBuildings();
+      const modelSize = new THREE.Box3().setFromObject(modelRoot).getSize(new THREE.Vector3());
+      sceneRadius = Math.max(modelSize.x, modelSize.z, 1);
+      prepareGround();
+      applyTheme();
       frameModel(modelRoot);
       needsRender = true;
       draco.dispose();
