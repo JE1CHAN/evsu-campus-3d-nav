@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 from app.database import get_db
 from app.main import app
 from app.models.entities import Base, Building, Faculty, Room, SearchLog, TrendingFAQ
+from app.config import Settings
 from app.routers import chat as chat_router
 
 engine = create_engine(
@@ -48,8 +49,12 @@ def client(monkeypatch):
         return "The computer lab is in the IT Building, Room 101."
 
     monkeypatch.setattr(chat_router, "ask_gemini", fake_gemini)  # patch where it is USED
+    # Default for these tests = the mock provider (what a fresh checkout uses). Tests can switch it.
+    provider = {"value": "mock"}
+    monkeypatch.setattr(chat_router, "get_settings", lambda: Settings(chat_provider=provider["value"]))
     test_client = TestClient(app)
     test_client.captured = captured
+    test_client.provider = provider
     yield test_client
 
     app.dependency_overrides.clear()
@@ -57,6 +62,7 @@ def client(monkeypatch):
 
 
 def test_chat_returns_answer_sources_and_logs_query(client):
+    client.provider["value"] = "gemini"   # this test is about the Gemini (RAG prompt) path
     response = client.post("/api/chat", json={"question": "Where is the computer laboratory?"})
     assert response.status_code == 200
     body = response.json()
@@ -93,3 +99,29 @@ def test_unknown_building_returns_404(client):
 def test_trending_faqs(client):
     body = client.get("/api/faqs/trending").json()
     assert body[0]["clustered_topic"] == "where is the registrar"
+
+
+# ---- mock provider (CHAT_PROVIDER=mock) -------------------------------------------------
+def test_mock_names_a_building_and_points_at_it_on_the_map(client):
+    body = client.post("/api/chat", json={"question": "Find the IT Building"}).json()
+    assert "IT Building" in body["answer"]
+    assert body["show_on_map"] == {"building_id": 1, "object_name": "building_it", "name": "IT Building"}
+    assert "prompt" not in client.captured   # Gemini was not called
+
+
+def test_mock_answers_a_room_question_from_the_database(client):
+    body = client.post("/api/chat", json={"question": "Where is the computer laboratory?"}).json()
+    assert "Room 101" in body["answer"]
+    assert body["show_on_map"]["object_name"] == "building_it"
+
+
+def test_mock_fallback_has_no_sources_and_no_map_target(client):
+    body = client.post("/api/chat", json={"question": "Where is the registrar?"}).json()
+    assert body["sources"] == []
+    assert body["show_on_map"] is None
+    assert "not sure" in body["answer"].lower()
+
+
+def test_mock_uses_the_selected_building_for_this_building_questions(client):
+    body = client.post("/api/chat", json={"question": "Tell me about this building", "building_id": 1}).json()
+    assert body["show_on_map"]["object_name"] == "building_it"

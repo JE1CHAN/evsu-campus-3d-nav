@@ -1,164 +1,734 @@
-/* Layout + components. Colors, fonts and spacing come from tokens.css. */
+/* =====================================================================
+   EVSU-OC Campus Navigator: kiosk UI
+   Reads tokens from tokens.css. Rules followed: 4px spacing steps, 4px corners,
+   no boxes inside boxes, quiet hover (80-150ms), shadows only on the chat panel,
+   status = icon + text, one gold main action per view.
+   ===================================================================== */
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-x pan-y;          /* kiosk: no pinch-zoom of the page itself */
+  scrollbar-color: var(--secondary-ink) transparent;
+}
 
 body {
   margin: 0;
-  font-family: var(--font-body);
-  font-size: 1.125rem;            /* 18px: readable at arm's length */
-  line-height: 1.5;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  /* kiosk: no text selection, no double-tap zoom, no bounce */
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
-  transition: background-color var(--t) linear, color var(--t) linear;
+  /* kiosk: no text selection or long-press callouts (inputs are re-enabled below) */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
-input, textarea { -webkit-user-select: text; user-select: text; }
+input, textarea { user-select: text; -webkit-user-select: text; }
+::selection { background: var(--accent); color: var(--on-accent); }
 
-/* ---------- type ---------- */
 h1, h2, h3 {
-  font-family: var(--font-heading);
+  margin: 0;
+  font-family: var(--font-head);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.15;
   color: var(--heading);
-  margin: 0 0 var(--s3);
-  text-align: left;
+  text-wrap: balance;
 }
-h1 { font-size: clamp(1.5rem, 2.2vw, 2rem); }
-h2 { font-size: 1.5rem; }
-h3 { font-size: 1.25rem; }
+p { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
 
-#map-status, .muted { color: var(--muted); }
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* Collapsed rail (narrow screens): labels stay in the page for screen readers, hidden visually. */
+@media (max-width: 999px) {
+  .rail:not([data-expanded="true"]) .rail__label--hideable,
+  .rail:not([data-expanded="true"]) .rail__state,
+  .rail:not([data-expanded="true"]) .brand {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 
-/* ---------- header (temporary: becomes the left rail in Step 2) ---------- */
-header {
+/* Focus: gold ring with an outer ring in the text colour, so it stays visible on light, dark and maroon. */
+:focus-visible {
+  outline: 3px solid var(--focus-outer);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.rail :focus-visible { outline-color: var(--on-secondary); }
+.map-canvas:focus-visible { outline-offset: -6px; box-shadow: none; }
+
+.icon { display: block; flex: none; }
+[hidden] { display: none !important; }
+
+/* =====================================================================
+   App shell
+   ===================================================================== */
+.app {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  height: 100dvh;
+}
+
+/* ---------------------------------------------------------------------
+   Left rail
+   --------------------------------------------------------------------- */
+.rail {
+  grid-column: 1;
+  position: relative;
+  z-index: 30;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s4);
+  flex-direction: column;
+  gap: var(--s6);
+  width: var(--rail-w);
+  height: 100dvh;
+  padding: var(--s6) var(--s3) var(--s4);
   background: var(--secondary);
   color: var(--on-secondary);
-  padding: var(--s3) var(--s6);
+  overflow-y: auto;
 }
-header h1 { margin: 0; color: var(--on-secondary); }
+.rail__top { display: flex; flex-direction: column; gap: var(--s4); padding-inline: var(--s2); }
+.brand { display: flex; flex-direction: column; gap: var(--s1); }
+.brand__name {
+  font-family: var(--font-head);
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.brand__sub { font-size: var(--text-sm); font-weight: 500; opacity: 0.88; }
 
-/* ---------- layout ---------- */
-main {
-  display: grid;
+.rail__list { display: flex; flex-direction: column; gap: var(--s1); }
+
+.rail__item {
+  display: flex;
+  align-items: center;
   gap: var(--s4);
-  padding: var(--s4);
-  grid-template-columns: 2fr 1fr;
-  grid-template-areas: "map panel" "map chat";
-}
-.map   { grid-area: map; }
-.panel { grid-area: panel; }
-.chat  { grid-area: chat; }
-
-@media (max-width: 800px) {
-  main { grid-template-columns: 1fr; grid-template-areas: "map" "panel" "chat"; }
-}
-
-.map, .panel, .chat {
-  background: var(--surface);
-  border-radius: var(--radius);
-  padding: var(--s4);
-  transition: background-color var(--t) linear;
-}
-
-/* ---------- 3D canvas ---------- */
-#campus-canvas {
   width: 100%;
-  height: 55vh;
-  min-height: 280px;
-  display: block;
+  min-height: 56px;
+  padding: 0 var(--s4);
+  border: 0;
   border-radius: var(--radius);
-  background: var(--scene-bg);
-  touch-action: none;             /* pinch + drag inside the canvas controls the map */
-  -webkit-user-select: none;
-  user-select: none;
+  background: transparent;
+  color: inherit;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  transition: background-color var(--hover-dur) ease, color var(--hover-dur) ease;
+}
+.rail__item:active { background: rgb(250 247 242 / 0.22); }
+.rail__item[aria-current="true"] {      /* solid fill + bold label: not colour alone */
+  background: var(--on-secondary);
+  color: var(--secondary);
+  font-weight: 800;
+}
+.rail__state { margin-left: auto; font-size: var(--text-sm); font-weight: 700; }
+.rail__bottom { margin-top: auto; }
+
+.rail__menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px; height: 56px;
+  margin-inline: auto;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
 }
 
-/* ---------- buttons ---------- */
-button {
-  font: inherit;
-  font-weight: 600;
-  min-height: var(--tap);
-  min-width: var(--tap);
-  padding: 0 var(--s4);
+@media (hover: hover) {
+  .rail__item:not([aria-current="true"]):hover,
+  .rail__menu:hover { background: rgb(250 247 242 / 0.14); }
+}
+
+@media (max-width: 999px) {
+  .rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    padding-inline: var(--s2);
+    transition: width var(--duration-fast) var(--ease-smooth-out);
+  }
+  .rail[data-expanded="true"] { width: 272px; padding-inline: var(--s3); }
+  .rail__menu { display: flex; }
+  .rail:not([data-expanded="true"]) .rail__item { justify-content: center; padding: 0; }
+}
+
+/* ---------------------------------------------------------------------
+   Stage: the map, its controls, loader and the info panel
+   --------------------------------------------------------------------- */
+.stage {
+  grid-column: 2;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+.map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;                  /* the 3D canvas keeps pinch and drag */
+}
+
+.map-controls {
+  position: absolute;
+  top: var(--s4);
+  right: var(--s4);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.map-btn {
+  display: grid;
+  place-items: center;
+  width: 56px; height: 56px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  transition: background-color var(--hover-dur) ease;
+}
+.map-btn:active { background: var(--track); }
+@media (hover: hover) { .map-btn:hover { background: var(--track); } }
+
+/* Map pin: gold fill, dark outline. Position is set from JS every frame. */
+.map-pin {
+  position: absolute;
+  left: 0; top: 0;
+  z-index: 4;
+  width: 48px; height: 48px;
+  margin: -48px 0 0 -24px;              /* the tip of the pin sits on the point */
+  pointer-events: none;
+  transform: translate3d(var(--x, 0px), var(--y, 0px), 0);
+}
+.map-pin__icon {
+  display: block;
+  color: var(--on-accent);
+  opacity: 0;
+  transform: translateY(-12px);
+  transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out);
+}
+.map-pin[data-visible="true"] .map-pin__icon { opacity: 1; transform: translateY(0); }
+.map-pin .icon { fill: var(--accent); stroke: var(--on-accent); stroke-width: 1.75; filter: drop-shadow(0 0 0 transparent); }
+
+/* ---- Loader (inside the map area, rail stays usable) ---- */
+.map-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-content: center;
+  padding: var(--s8);
+  background: var(--bg);
+  transition: opacity var(--duration-fast) ease, visibility 0s linear var(--duration-fast);
+}
+.map-loader[data-state="hidden"] { opacity: 0; visibility: hidden; pointer-events: none; }
+.map-loader__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s4); width: min(420px, 100%); }
+.map-loader__status { font-size: var(--text-lg); font-weight: 600; min-height: 1.5em; }
+.progress {
+  width: 100%;
+  height: 12px;
+  padding: 2px;
+  border: 2px solid var(--secondary-ink);
+  border-radius: var(--radius);
+  background: var(--track);
+}
+.progress__fill {
+  display: block;
+  height: 100%;
+  width: var(--progress, 0%);
+  background: var(--accent);
+  transition: width var(--duration-quick) linear;
+}
+.map-loader__error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s4); width: min(420px, 100%); }
+.map-loader__error h2 { font-size: var(--text-2xl); }
+.map-loader__error p { color: var(--text-muted); max-width: 36ch; }
+.map-loader__error-head { display: flex; align-items: center; gap: var(--s3); color: var(--secondary-ink); }
+
+/* ---------------------------------------------------------------------
+   Buttons
+   --------------------------------------------------------------------- */
+.btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--s2);
-  cursor: pointer;
-  border: 2px solid var(--secondary-text);
+  min-height: var(--tap);
+  padding: 0 var(--s4);
+  border: 2px solid var(--secondary-ink);
   border-radius: var(--radius);
   background: transparent;
-  color: var(--secondary-text);
-  transition: background-color var(--t) linear, color var(--t) linear, border-color var(--t) linear;
+  color: var(--secondary-ink);
+  font-size: var(--text-base);
+  font-weight: 700;
+  transition: background-color var(--hover-dur) ease, color var(--hover-dur) ease;
 }
-button:hover  { background: var(--hover); }
-button:active { background: var(--secondary); color: var(--on-secondary); border-color: var(--secondary); }
+.btn:active { background: var(--secondary-ink); color: var(--bg); }
+@media (hover: hover) { .btn:hover { background: var(--secondary-ink); color: var(--bg); } }
+.btn--solid { background: var(--secondary); border-color: var(--secondary); color: var(--on-secondary); }
+.btn--solid:active { background: var(--secondary); filter: brightness(1.15); color: var(--on-secondary); }
+@media (hover: hover) { .btn--solid:hover { background: var(--secondary); filter: brightness(1.15); color: var(--on-secondary); } }
 
-.icon { display: inline-flex; }
-.icon svg { width: 24px; height: 24px; flex: none; }
-
-/* the one primary action in this view */
-#chat-form button { justify-self: start; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-#chat-form button:hover,
-#chat-form button:active { background: var(--accent); border-color: var(--on-accent); color: var(--on-accent); }
-
-.theme-toggle { border-color: var(--on-secondary); color: var(--on-secondary); }
-.theme-toggle:hover  { background: var(--secondary-hover); }
-.theme-toggle:active { background: var(--on-secondary); color: var(--secondary); border-color: var(--on-secondary); }
-
-/* Focus: dark ring + gold ring, so it is visible on light AND dark backgrounds */
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--text);
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: var(--tap); height: var(--tap);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--secondary-ink);
+  transition: background-color var(--hover-dur) ease;
+  flex: none;
 }
+.icon-btn:active { background: var(--track); }
+@media (hover: hover) { .icon-btn:hover { background: var(--track); } }
 
-/* ---------- lists ---------- */
-#building-list, #trending-list {
-  list-style: none;
-  padding: 0;
-  margin: var(--s4) 0 0;
+.keycap {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px; height: 24px;
+  padding: 0 var(--s1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) { .keycap { display: inline-flex; } }
+
+/* ---------------------------------------------------------------------
+   Info panel (Buildings / Offices / Facilities / Help / building detail)
+   --------------------------------------------------------------------- */
+.panel {
+  --panel-tx: var(--panel-translate-x);
+  --panel-ty: 0px;
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 8;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  width: var(--panel-w);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.panel__head {
+  display: flex;
+  align-items: center;
   gap: var(--s2);
+  padding: var(--s4) var(--s3) var(--s2) var(--s6);
+}
+.panel__head h2 { flex: 1; font-size: var(--text-2xl); }
+.panel__head h2:focus { outline: none; box-shadow: none; }
+.panel__close { display: inline-flex; align-items: center; gap: var(--s2); }
+.panel__body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s2) var(--s4) var(--s8) var(--s6);
 }
 
-/* ---------- chat (moves to a floating widget in Step 5) ---------- */
-#chat-log { list-style: none; padding: 0; margin: 0 0 var(--s4); max-height: 260px; overflow-y: auto; }
-#chat-log li { margin: var(--s2) 0; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--bg); }
-#chat-log li.user { border-left: 4px solid var(--secondary-text); }
+@media (max-width: 800px) {
+  .panel {
+    --panel-tx: 0px;
+    --panel-ty: 48px;
+    inset: auto 0 0 0;
+    height: min(62%, 560px);
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+  .panel__body { padding-bottom: 112px; }   /* keeps the last rows clear of the round chat button */
+}
 
-#chat-form { display: grid; gap: var(--s2); }
-#chat-form label { font-weight: 600; }
-#chat-form input {
-  font: inherit;
-  min-height: var(--tap);
-  padding: var(--s2) var(--s3);
-  border: 2px solid var(--border);
+.field { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s4); padding-right: var(--s2); }
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  padding: 0 var(--s4);
+  border: 2px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg);
   color: var(--text);
+  font-size: var(--text-base);
+}
+.field input::placeholder { color: var(--text-muted); opacity: 1; }
+.field input:focus-visible { border-color: var(--secondary-ink); }
+
+.list { display: flex; flex-direction: column; }
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  text-align: left;
+  transition: background-color var(--hover-dur) ease;
+}
+.row .icon { color: var(--secondary-ink); }
+.row:active { background: var(--track); }
+@media (hover: hover) { .row:hover { background: var(--track); } }
+
+.note { color: var(--text-muted); padding: var(--s3); max-width: 38ch; }
+.note--error { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); color: var(--text); }
+.note__head { display: flex; align-items: center; gap: var(--s2); color: var(--secondary-ink); font-weight: 700; }
+
+.building__lede { margin: var(--s2) 0 var(--s6); max-width: 40ch; }
+.building__lede--empty { color: var(--text-muted); }
+.section-title { margin: var(--s6) 0 var(--s2); font-size: var(--text-xl); }
+.specs { margin: 0; display: flex; flex-direction: column; }
+.specs > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--s4); padding: var(--s3) 0; }
+.specs dt { font-weight: 700; color: var(--text); }
+.specs dd { margin: 0; }
+.specs .specs__meta { display: block; color: var(--text-muted); font-size: var(--text-sm); }
+.building__actions { margin-top: var(--s8); }
+
+.help-steps { display: flex; flex-direction: column; gap: var(--s3); max-width: 40ch; margin-bottom: var(--s6); }
+
+/* =====================================================================
+   Chat (AGILA)
+   ===================================================================== */
+.chat-toggle {
+  position: fixed;
+  right: var(--s6);
+  bottom: var(--s6);
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 64px; height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;                   /* round chat button: allowed exception */
+  background: var(--accent);            /* the one gold main action on the map view */
+  color: var(--on-accent);
+  transition: filter var(--hover-dur) ease;
+}
+.chat-toggle__avatar { display: block; width: 48px; height: 48px; object-fit: contain; }
+.chat-toggle:active { filter: brightness(0.92); }
+@media (hover: hover) { .chat-toggle:hover { filter: brightness(0.94); } }
+
+.chat {
+  --panel-tx: 0px;
+  --panel-ty: 24px;
+  position: fixed;
+  right: var(--s6);
+  bottom: calc(var(--s6) + 64px + var(--s4));
+  z-index: 39;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 48px));
+  max-height: min(640px, calc(100dvh - 176px));
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgb(28 25 23 / 0.22), 0 2px 8px rgb(28 25 23 / 0.12);   /* popover-level elevation */
+}
+.chat__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  background: var(--secondary);
+  color: var(--on-secondary);
+}
+.chat__title { flex: 1; display: flex; flex-direction: column; }
+.chat__name { font-family: var(--font-head); font-size: var(--text-xl); font-weight: 800; line-height: 1.15; color: inherit; }
+.chat__role { font-size: var(--text-sm); opacity: 0.9; }
+.chat .icon-btn { color: var(--on-secondary); }
+.chat .icon-btn:active { background: rgb(250 247 242 / 0.2); }
+@media (hover: hover) { .chat .icon-btn:hover { background: rgb(250 247 242 / 0.16); } }
+.chat :focus-visible { outline-color: var(--focus-outer); }
+.chat__head :focus-visible { outline-color: var(--on-secondary); }
+
+.chat__log {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+}
+.msg { max-width: 92%; font-size: var(--text-base); line-height: 1.5; }
+.msg--bot { align-self: flex-start; }
+.msg--user {
+  align-self: flex-end;
+  padding: var(--s2) var(--s4);
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--on-secondary);
+}
+.msg__actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chip {
+  min-height: var(--tap);
+  padding: 0 var(--s4);
+  border: 2px solid var(--secondary-ink);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--secondary-ink);
+  font-size: var(--text-base);
+  font-weight: 600;
+  transition: background-color var(--hover-dur) ease, color var(--hover-dur) ease;
+}
+.chip:active { background: var(--secondary-ink); color: var(--bg); }
+@media (hover: hover) { .chip:hover { background: var(--secondary-ink); color: var(--bg); } }
+
+.typing { display: inline-flex; align-items: center; gap: var(--s1); height: 28px; }
+.typing i {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: typing-pulse 1s ease-in-out infinite;
+}
+.typing i:nth-child(2) { animation-delay: 150ms; }
+.typing i:nth-child(3) { animation-delay: 300ms; }
+@keyframes typing-pulse {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
 }
 
-footer { padding: var(--s2) var(--s4) var(--s4); color: var(--muted); }
+.chat__form { display: flex; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); background: var(--surface); }
+.chat__form input {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  padding: 0 var(--s4);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-lg);
+}
+.chat__form input::placeholder { color: var(--text-muted); opacity: 1; }
+.chat__form input:focus-visible { border-color: var(--secondary-ink); }
+.chat__send {
+  display: grid;
+  place-items: center;
+  width: 56px; height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--on-secondary);
+  flex: none;
+}
+.chat__send:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* ---------- reduced motion ---------- */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+@media (max-width: 640px) {
+  .chat { right: var(--s4); left: calc(var(--rail-w) + var(--s3)); width: auto; bottom: calc(var(--s4) + 64px + var(--s3)); max-height: min(560px, calc(100dvh - 200px)); }
+  .chat-toggle { right: var(--s4); bottom: var(--s4); }
+}
+
+/* Streaming reveal of AGILA's words (transitions.dev "streaming text") */
+.t-stream-w { opacity: 0; filter: blur(var(--stream-blur)); transition: opacity var(--stream-fade) var(--stream-ease), filter var(--stream-fade) var(--stream-ease); }
+.t-stream-w.is-in { opacity: 1; filter: blur(0); }
+
+/* =====================================================================
+   Welcome screen
+   ===================================================================== */
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);   /* text on maroon | AGILA on cream */
+  background: var(--secondary);
+  color: var(--on-secondary);
+  opacity: 1;
+  transition: opacity 700ms var(--ease-in-out);
+}
+.welcome[data-state="leaving"] { opacity: 0; pointer-events: none; }
+.welcome__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(32px, 6vw, 120px);
+}
+.welcome__art {
+  display: grid;
+  place-items: center;
+  padding: var(--s8);
+  background: var(--on-secondary);      /* cream in both themes: the eagle needs a light ground */
+  min-height: 0;
+}
+.welcome__mascot {
+  width: min(100%, 72dvh);
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+}
+.welcome__title {
+  font-size: var(--text-welcome);
+  font-weight: 800;
+  line-height: 1.08;
+  color: var(--on-secondary);
+  max-width: 20ch;
+}
+.welcome__rule {
+  display: block;
+  width: 96px; height: 4px;
+  margin: var(--s8) 0;
+  background: var(--accent);            /* the single gold detail on this screen */
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 700ms var(--ease-smooth-out) 450ms;
+}
+.welcome.is-shown .welcome__rule { transform: scaleX(1); }
+.welcome__lead { font-size: clamp(1.25rem, 0.75rem + 1.6vw, 2rem); font-weight: 500; max-width: 28ch; }
+.welcome__start {
+  margin-top: var(--s12);
+  padding: var(--s3) 0;
+  min-height: var(--tap);
+  border: 0;
+  background: transparent;
+  color: var(--on-secondary);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  opacity: 0.92;
+}
+@media (max-width: 800px), (orientation: portrait) {   /* phone and portrait kiosks: text on top, AGILA below */
+  .welcome { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 40dvh); }
+  .welcome__inner { padding: var(--s8) clamp(24px, 6vw, 64px); }
+  .welcome__art { position: relative; padding: 0; }
+  .welcome__mascot {                 /* pinned to the cell: percentage heights do not resolve inside a grid row */
+    position: absolute;
+    inset: var(--s4);
+    width: calc(100% - 2 * var(--s4));
+    height: calc(100% - 2 * var(--s4));
+    max-height: none;
   }
+}
+.welcome:focus { outline: none; }
+.welcome :focus-visible { outline-color: var(--on-secondary); }
+
+/* =====================================================================
+   transitions.dev snippets (kept as shipped; reduced-motion guards included)
+   ===================================================================== */
+
+/* Texts reveal: staggered blurred rise. */
+.t-stagger-line {
+  display: block;
+  opacity: 0;
+  transform: translateY(var(--stagger-distance));
+  filter: blur(var(--stagger-blur));
+  transition:
+    opacity   var(--stagger-dur) var(--stagger-ease),
+    transform var(--stagger-dur) var(--stagger-ease),
+    filter    var(--stagger-dur) var(--stagger-ease);
+  will-change: transform, opacity, filter;
+}
+.t-stagger-line--2 { transition-delay: calc(var(--stagger-stagger) * 1); }
+.t-stagger-line--3 { transition-delay: calc(var(--stagger-stagger) * 2); }
+.t-stagger-line--4 { transition-delay: calc(var(--stagger-stagger) * 3); }
+.t-stagger.is-shown .t-stagger-line { opacity: 1; transform: translateY(0); filter: blur(0); }
+.t-stagger.is-hiding .t-stagger-line {
+  opacity: 0; transform: translateY(0); filter: blur(0);
+  transition: opacity 200ms ease, transform 0s linear, filter 0s linear;
+  transition-delay: 0s;
+}
+
+/* Panel reveal: slide + fade + 2px cross-blur. Closed panels are also taken out of tab order. */
+.t-panel-slide {
+  transform: translate(var(--panel-tx, 0px), var(--panel-ty, var(--panel-translate-y)));
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity   var(--panel-close-dur) var(--panel-ease),
+    filter    var(--panel-close-dur) var(--panel-ease),
+    visibility 0s linear var(--panel-close-dur);
+  will-change: transform, opacity, filter;
+}
+.t-panel-slide[data-open="true"] {
+  transform: translate(0, 0);
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity   var(--panel-open-dur) var(--panel-ease),
+    filter    var(--panel-open-dur) var(--panel-ease),
+    visibility 0s linear 0s;
+}
+
+/* Icon swap: two icons in one slot (sun/moon, chat/close). */
+.t-icon-swap { position: relative; display: inline-grid; }
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  transition:
+    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
+    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon-slot="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon-slot="b"] { opacity: 1; filter: blur(0); transform: scale(1); }
+.t-icon-swap[data-state="a"] .t-icon[data-icon-slot="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon-slot="a"] { opacity: 0; filter: blur(var(--icon-swap-blur)); transform: scale(var(--icon-swap-start-scale)); }
+
+/* Theme switch: brief colour cross-fade (150ms). JS adds .theme-anim for ~200ms. */
+.theme-anim, .theme-anim *, .theme-anim *::before, .theme-anim *::after {
+  transition: background-color var(--theme-dur) ease, color var(--theme-dur) ease, border-color var(--theme-dur) ease,
+              fill var(--theme-dur) ease, stroke var(--theme-dur) ease !important;
+}
+
+/* =====================================================================
+   Reduced motion: every animation has an instant version
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .t-stagger-line, .t-panel-slide, .t-icon-swap .t-icon, .welcome__rule { transition: none !important; }
+  .typing i { animation: none !important; }
+  .t-stream-w { transition: none !important; filter: none !important; opacity: 1 !important; }
+  .welcome, .map-loader, .map-pin__icon, .rail, .progress__fill { transition: none !important; }
+  .typing i { opacity: 0.7; }
+}
+
+/* =====================================================================
+   Small additions used by the JS
+   ===================================================================== */
+.kbd-only { display: none; }
+@media (hover: hover) and (pointer: fine) { .kbd-only { display: block; } }
+
+/* On phones the chat is nearly full width; hide the zoom buttons while it is open so nothing is covered. */
+@media (max-width: 640px) {
+  html[data-chat-open="true"] .map-controls { visibility: hidden; }
 }

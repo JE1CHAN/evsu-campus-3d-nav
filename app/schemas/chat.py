@@ -34,6 +34,15 @@ class SourceRef(BaseModel):
     label: str
 
 
+class ShowOnMap(BaseModel):
+    """Tells the browser which building to show on the 3D map ("Show on map" button)."""
+
+    building_id: int
+    object_name: str  # = buildings.spline_object_name = the 3D object's name in the .glb
+    name: str
+
+
 class ChatResponse(BaseModel):
     answer: str
     sources: list[SourceRef] = []
+    show_on_map: ShowOnMap | None = None

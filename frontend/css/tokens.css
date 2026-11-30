@@ -1,71 +1,147 @@
-/* Design tokens. Every color, font, space and timing used by the kiosk lives here. */
+/* =====================================================================
+   Design tokens: colours, type, spacing, motion.
+   Everything visual reads from these variables. Switch theme by changing
+   <html data-theme="light|dark">.
+   Colour roles follow the 60 / 30 / 10 rule:
+     60 %  main       --bg, --surface, --text        (page, map area, panels)
+     30 %  secondary  --secondary (maroon)           (rail, headings, chat header)
+     10 %  accent     --accent (gold)                (one main action, pins, focus, progress)
+   ===================================================================== */
 
 @font-face {
   font-family: "Source Serif 4";
-  src: url("../fonts/SourceSerif4.ttf") format("truetype");
+  src: url("../vendor/fonts/source-serif-4-latin-wght-normal.woff2") format("woff2");
   font-weight: 200 900;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Public Sans";
-  src: url("../fonts/PublicSans.ttf") format("truetype");
+  src: url("../vendor/fonts/public-sans-latin-wght-normal.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
-:root {
-  /* fonts */
-  --font-heading: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-
-  /* spacing (4px steps), shape, touch size */
-  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
-  --s6: 24px; --s8: 32px; --s12: 48px;
-  --radius: 4px;
-  --tap: 48px;
-
-  /* motion */
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --t: 100ms; /* hover / press / theme switch (must stay <= 150ms) */
-
-  /* same in both themes */
-  --secondary: #7b292b;        /* maroon */
-  --secondary-hover: #8f3a3d;
-  --on-secondary: #ffffff;
-  --on-secondary-muted: #e8cfcf;
-  --accent: #f5c400;           /* gold: fills, pins, focus rings, progress */
-  --on-accent: #1c1917;        /* dark text on gold */
-}
-
-/* ---------- light (default) ---------- */
 :root,
 :root[data-theme="light"] {
-  color-scheme: light;
+  /* main (60 %) */
   --bg: #faf7f2;
   --surface: #ffffff;
-  --hover: #f0ebe3;
   --text: #1c1917;
-  --muted: #5e5753;
-  --border: #8a817b;
+  --text-muted: #57534e;
+  --line: #e4ddd2;           /* hairlines on controls and panels */
+  --track: #efe9df;          /* empty part of the progress bar */
+
+  /* secondary (30 %) */
+  --secondary: #7b292b;      /* rail, chat header, welcome screen */
+  --on-secondary: #faf7f2;   /* text on maroon, 8.9:1 */
+  --secondary-ink: #7b292b;  /* maroon used as text or icon colour on the page, 9:1 */
   --heading: #7b292b;
-  --secondary-text: #7b292b;   /* maroon text/icons on the page background */
-  --scene-bg: #e9e4da;         /* 3D map background */
-  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  /* accent (10 %): fills, pins, outlines only; dark text on top */
+  --accent: #f5c400;
+  --on-accent: #1c1917;      /* 10.6:1 on gold */
+  --focus-outer: #1c1917;    /* gold alone is only 1.5:1 on light, so the ring has a dark outer edge */
+
+  /* 3D scene (read by the map in js/campus-viewer.js) */
+  --scene-hemi: 1.7;
+  --scene-sun: 1.6;
+  --scene-ground-tint: #ffffff;
+  --scene-select: #7b292b;
 }
 
-/* ---------- dark ---------- */
 :root[data-theme="dark"] {
-  color-scheme: dark;
   --bg: #141110;
   --surface: #1e1a18;
-  --hover: #2a2523;
   --text: #f5f1ea;
-  --muted: #b5ada6;
-  --border: #7a716b;
-  --heading: #d98a8c;          /* lighter maroon tint */
-  --secondary-text: #d98a8c;
-  --scene-bg: #1b1715;
-  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --text-muted: #b8b0a6;
+  --line: #3b3431;
+  --track: #2a2523;
+
+  --secondary: #7b292b;      /* still the rail and chat header colour */
+  --on-secondary: #faf7f2;
+  --secondary-ink: #e3a1a3;  /* lighter tint for text and icons on dark: 8.1:1 (the brief's #a8494b is only 3.1:1) */
+  --heading: #e3a1a3;
+
+  --accent: #f5c400;
+  --on-accent: #1c1917;
+  --focus-outer: #f5f1ea;
+
+  --scene-hemi: 0.95;
+  --scene-sun: 0.8;
+  --scene-ground-tint: #8c837c;
+  --scene-select: #c9696b;
+}
+
+:root {
+  /* type: two families only */
+  --font-head: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-body: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --text-sm: 1rem;        /* 16px meta text */
+  --text-base: 1.125rem;  /* 18px body (kiosk minimum) */
+  --text-lg: 1.25rem;     /* 20px */
+  --text-xl: 1.5rem;      /* 24px */
+  --text-2xl: 2rem;       /* 32px panel headings */
+  --text-welcome: clamp(2.25rem, 1rem + 4vw, 4.5rem);
+
+  /* spacing: 4px steps */
+  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
+  --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
+
+  --radius: 4px;          /* the only corner radius, except round buttons and pins */
+  --tap: 48px;            /* minimum touch target */
+
+  /* layout */
+  --rail-w: 272px;
+  --panel-w: 480px;
+
+  /* motion scale (from transitions.dev) */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: ease-in-out;
+  --ease-linear: linear;
+  --blur-small: 2px;
+  --blur-medium: 3px;
+
+  --hover-dur: 120ms;     /* list/button hover: 80 to 150ms */
+  --theme-dur: 150ms;     /* light/dark switch */
+
+  /* transition snippets: tunable variables */
+  --stagger-dur: 700ms;
+  --stagger-distance: 16px;
+  --stagger-stagger: 160ms;
+  --stagger-blur: var(--blur-medium);
+  --stagger-ease: var(--ease-smooth-out);
+
+  --panel-open-dur: var(--duration-slow);
+  --panel-close-dur: var(--duration-medium);
+  --panel-translate-x: -32px;
+  --panel-translate-y: 100px;
+  --panel-blur: var(--blur-small);
+  --panel-ease: var(--ease-smooth-out);
+
+  --icon-swap-dur: var(--duration-fast);
+  --icon-swap-blur: var(--blur-small);
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: var(--ease-in-out);
+
+  --stream-gap: 45ms;
+  --stream-fade: 350ms;
+  --stream-blur: 1px;
+  --stream-ease: var(--ease-smooth-out);
+}
+
+@media (max-width: 999px) {
+  :root { --rail-w: 72px; }
+}
+@media (max-width: 800px) {
+  :root { --panel-w: 100%; }
 }

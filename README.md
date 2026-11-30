@@ -4,24 +4,12 @@ FastAPI + MySQL + Gemini (RAG) + scikit-learn (K-Means) + three.js 3D map (.glb 
 
 ## Quick start
 
-
-```powershell
-Remove-Item -Recurse -Force .venv
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-mysql -u root -p < database/schema.sql                # create tables (Bash/CMD)
-mysql -u root -p evsu_navigator < database/seed.sql   # SAMPLE data — replace with real data (Bash/CMD)
-# PowerShell equivalents:
-Get-Content .\database\schema.sql | mysql -u root -p
-Get-Content .\database\seed.sql | mysql -u root -p evsu_navigator
+mysql -u root -p < database/schema.sql                # create tables
+mysql -u root -p evsu_navigator < database/seed.sql   # SAMPLE data — replace with real data
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
@@ -107,7 +95,6 @@ The building buttons under the map call the same code path, so they work even wi
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat endpoint has no rate limiting or auth. Add both before exposing it publicly (an open endpoint can burn your Gemini quota).
 
-
 ## Suggested 8-week plan
 
 | Weeks | Focus |
@@ -119,3 +106,16 @@ The building buttons under the map call the same code path, so they work even wi
 | 6 | Run the ML job on real logs; tune k; show trending FAQs in the UI |
 | 7 | Rate limiting, error handling, more tests, deployment |
 | 8 | Documentation, demo script, buffer |
+
+## Chat provider (AGILA)
+
+`CHAT_PROVIDER` in `.env` decides who answers `/api/chat`:
+
+- `mock` (default): rule-based answers from MySQL. No key, no internet.
+- `gemini`: Google Gemini. Add `GEMINI_API_KEY=...` to `.env` (server only, never in frontend code) and set `CHAT_PROVIDER=gemini`, then restart uvicorn.
+
+The browser code does not change either way.
+
+## Kiosk testing
+
+`http://127.0.0.1:8000/?idle=10` resets after 10 s instead of 90 s. `?dev` turns off the kiosk lock-down (text selection, right-click, zoom shortcuts).

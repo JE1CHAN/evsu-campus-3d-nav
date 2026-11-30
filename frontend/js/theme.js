@@ -1,51 +1,68 @@
 /**
- * Theme (light / dark).
- * Sets <html data-theme="...">, keeps every [data-theme-toggle] button in sync, and announces
- * changes with a 'theme-changed' event so the 3D scene can follow.
- * The choice lives in memory only: a page reload or an idle reset ('kiosk-reset') goes back to light.
+ * Light / dark theme.
+ * The theme is just  <html data-theme="light|dark">  : tokens.css does the rest.
+ * The 3D scene is not CSS, so it reads the same tokens through readSceneTokens().
+ * The choice is kept for the current session only (sessionStorage); the idle reset clears it.
  */
-const DEFAULT_THEME = 'light';
+import { config, prefersReducedMotion } from './config.js';
+
 const root = document.documentElement;
-let current = DEFAULT_THEME;
+const STORAGE_KEY = 'evsu-theme';
 
-const SVG_OPEN =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
-const ICON_MOON = `${SVG_OPEN}<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
-const ICON_SUN =
-  `${SVG_OPEN}<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/>` +
-  '<path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/>' +
-  '<path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
-
-export function getTheme() {
-  return current;
+function read() {
+  try { return sessionStorage.getItem(STORAGE_KEY); } catch { return null; }
+}
+function write(value) {
+  try {
+    if (value) sessionStorage.setItem(STORAGE_KEY, value);
+    else sessionStorage.removeItem(STORAGE_KEY);
+  } catch { /* storage blocked: the theme still works, it just is not remembered */ }
 }
 
-function syncButtons() {
-  const dark = current === 'dark';
-  for (const button of document.querySelectorAll('[data-theme-toggle]')) {
+/** Colours and light levels for the 3D scene, taken from the CSS variables. */
+export function readSceneTokens() {
+  const style = getComputedStyle(root);
+  const get = (name) => style.getPropertyValue(name).trim();
+  return {
+    bg: get('--bg'),
+    hemi: parseFloat(get('--scene-hemi')),
+    sun: parseFloat(get('--scene-sun')),
+    groundTint: get('--scene-ground-tint'),
+    select: get('--scene-select'),
+  };
+}
+
+export function initTheme({ button, icons, label, state, onChange }) {
+  function paint(theme) {
+    const dark = theme === 'dark';
+    root.dataset.theme = theme;
     button.setAttribute('aria-pressed', String(dark));
-    const icon = button.querySelector('[data-theme-icon]');
-    const label = button.querySelector('[data-theme-label]');
-    if (icon) icon.innerHTML = dark ? ICON_SUN : ICON_MOON; // shows what a tap will switch TO
-    if (label) label.textContent = dark ? 'Light mode' : 'Dark mode';
+    icons.dataset.state = dark ? 'b' : 'a';       // a = moon (go dark), b = sun (go light)
+    label.textContent = 'Dark mode';
+    state.textContent = dark ? 'On' : 'Off';
   }
-}
 
-export function setTheme(theme) {
-  if (theme !== 'light' && theme !== 'dark') return;
-  current = theme;
-  root.dataset.theme = theme;
-  syncButtons();
-  document.dispatchEvent(new CustomEvent('theme-changed', { detail: { theme } }));
-}
+  function set(theme, { animate = true, remember = true } = {}) {
+    if (animate && !prefersReducedMotion()) {
+      root.classList.add('theme-anim');
+      setTimeout(() => root.classList.remove('theme-anim'), 200);
+    }
+    paint(theme);
+    if (remember) write(theme === config.defaultTheme ? null : theme);
+    onChange?.(theme);
+  }
 
-export function toggleTheme() {
-  setTheme(current === 'dark' ? 'light' : 'dark');
-}
+  button.addEventListener('click', () => set(root.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-for (const button of document.querySelectorAll('[data-theme-toggle]')) {
-  button.addEventListener('click', toggleTheme);
+  paint(read() === 'dark' ? 'dark' : config.defaultTheme);
+
+  return {
+    current: () => root.dataset.theme,
+    set,
+    /** Idle reset: back to the default theme, and forget the visitor's choice. */
+    reset() {
+      write(null);
+      if (root.dataset.theme !== config.defaultTheme) set(config.defaultTheme, { animate: false, remember: false });
+    },
+  };
 }
-document.addEventListener('kiosk-reset', () => setTheme(DEFAULT_THEME));
-setTheme(DEFAULT_THEME);

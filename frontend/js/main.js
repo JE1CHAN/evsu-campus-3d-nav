@@ -1,17 +1,172 @@
 /**
- * Page entry point.
- * The building list (accessible fallback) is started FIRST. The 3D viewer is loaded
- * afterwards with a dynamic import(), so if WebGL is unavailable (old phone, blocked GPU)
- * the viewer module throws here and is caught, while the list and the chat keep working.
+ * Page entry point: creates the parts and connects them.
+ *
+ *   welcome --closes--> map intro --1.5 s--> AGILA greets
+ *   rail / map tap / AGILA "Show on map" --> info panel --> map highlight + pin
+ *   no input for 90 s --> idle reset --> welcome again
+ *
+ * The map module is loaded with import() so that a browser without WebGL shows the
+ * "Map couldn't load" message while the rail, lists and chat keep working.
  */
-import { renderBuildingMenu } from './building-panel.js';
+import { config } from './config.js';
+import { hydrateIcons } from './icons.js';
+import { initTheme, readSceneTokens } from './theme.js';
+import { createSideNav } from './side-nav.js';
+import { createWelcome } from './welcome-intro.js';
+import { createMapLoader } from './map-loader.js';
+import { createInfoPanel } from './building-panel.js';
+import { createChat } from './chat.js';
+import { sendMessage } from './chat-service.js';
+import { startIdleWatcher } from './idle-reset.js';
+import { lockKiosk } from './kiosk.js';
 
-renderBuildingMenu();
+const $ = (selector) => document.querySelector(selector);
 
-try {
-  await import('./campus-viewer.js');
-} catch (error) {
-  console.error('3D viewer failed to start:', error);
-  document.querySelector('#map-status').textContent =
-    'Your browser cannot show the 3D map. Use the building list below.';
+hydrateIcons();
+lockKiosk({ canvas: $('#campus-canvas'), enabled: !config.dev });
+
+let viewer = null;          // the map, once it has loaded
+let mapLoaded = false;
+let introPending = true;    // play the camera intro the next time the welcome closes
+let greetTimer = null;
+
+// --- parts ---------------------------------------------------------------------------------
+const theme = initTheme({
+  button: $('#theme-toggle'), icons: $('#theme-icons'), label: $('#theme-label'), state: $('#theme-state'),
+  onChange: () => viewer?.applyTheme(readSceneTokens()),
+});
+
+const nav = createSideNav({
+  rail: $('#rail'), menuButton: $('#rail-menu'),
+  onSelect(section) {
+    if (section === 'map') {
+      panel.close();
+      viewer?.clearSelection();
+      viewer?.resetView();
+      nav.setActive('map');
+    } else {
+      panel.open(section);
+    }
+  },
+});
+
+const panel = createInfoPanel({
+  panel: $('#info-panel'), titleEl: $('#panel-title'), bodyEl: $('#panel-body'), closeButton: $('#panel-close'),
+  apiBase: config.apiBase, groups: config.groups,
+  onOpenChange: (open) => { updateInset(); if (!open) nav.setActive('map'); },
+  onSectionChange: (section) => nav.setActive(section),
+  onBuildingSelected: (building) => viewer?.focusBuilding(building.spline_object_name),
+  onAskAgila(building) {
+    chat.open();
+    chat.send(`Tell me about the ${building.name}`);
+  },
+});
+
+const chat = createChat({
+  toggle: $('#chat-toggle'), toggleIcons: $('#chat-icons'), toggleLabel: $('#chat-toggle-label'),
+  panel: $('#chat-panel'), closeButton: $('#chat-close'), log: $('#chat-log'),
+  form: $('#chat-form'), input: $('#chat-input'), sendButton: $('#chat-send'),
+  sendMessage,
+  getBuildingId: () => panel.currentBuildingId(),
+  onShowOnMap(target) {
+    if (window.innerWidth <= 800) chat.close();   // on phones the chat would cover the map
+    panel.selectBuilding(target.object_name);
+  },
+  onOpenChange: (open) => { document.documentElement.dataset.chatOpen = String(open); },
+});
+
+const welcome = createWelcome({
+  root: $('#welcome'), startButton: $('#welcome-start'),
+  pageParts: [$('.app'), $('#chat-toggle')],
+  autoDismissMs: config.welcomeAutoDismissMs,
+  onDismiss() {
+    idle.resume();
+    maybePlayIntro();
+    clearTimeout(greetTimer);
+    greetTimer = setTimeout(() => { chat.open(); chat.greet(); }, config.chatGreetingDelayMs);
+  },
+});
+
+const loader = createMapLoader({
+  root: $('#map-loader'), progressBox: $('#loader-progress'), status: $('#loader-status'),
+  bar: $('#loader-bar'), fill: $('#loader-fill'), errorBox: $('#loader-error'),
+  retryButton: $('#loader-retry'), onRetry: () => loadMap(),
+});
+
+const idle = startIdleWatcher({ seconds: config.idleSeconds, onIdle: resetKiosk });
+
+// --- map ----------------------------------------------------------------------------------
+function updateInset() {
+  if (!viewer) return;
+  const el = $('#info-panel');
+  if (!panel.isOpen()) viewer.setInset({});
+  else if (window.innerWidth > 800) viewer.setInset({ left: el.offsetWidth });
+  else viewer.setInset({ bottom: el.offsetHeight });
 }
+window.addEventListener('resize', updateInset);
+
+function maybePlayIntro() {
+  if (viewer && mapLoaded && introPending && !welcome.isVisible()) {
+    introPending = false;
+    viewer.playIntro();
+  }
+}
+
+async function loadMap() {
+  loader.start();
+  try {
+    if (!viewer) {
+      const { createMapCanvas } = await import('./campus-viewer.js');
+      viewer = createMapCanvas({
+        canvas: $('#campus-canvas'), pin: $('#map-pin'),
+        onBuildingClick: (name) => panel.selectBuilding(name),
+      });
+      viewer.applyTheme(readSceneTokens());
+    }
+    await viewer.load({ onProgress: loader.progress, onParsing: loader.parsing });
+    mapLoaded = true;
+    loader.done();
+    maybePlayIntro();
+  } catch (error) {
+    console.error('Map failed to load:', error);
+    mapLoaded = false;
+    loader.fail();
+  }
+}
+
+$('#zoom-in').addEventListener('click', () => viewer?.zoomBy(0.7));
+$('#zoom-out').addEventListener('click', () => viewer?.zoomBy(1 / 0.7));
+$('#reset-view').addEventListener('click', () => {
+  viewer?.clearSelection();
+  viewer?.resetView();
+});
+
+// --- idle reset ---------------------------------------------------------------------------
+function resetKiosk() {
+  clearTimeout(greetTimer);
+  panel.close();
+  chat.reset();
+  theme.reset();
+  nav.collapse();
+  nav.setActive('map');
+  viewer?.clearSelection();
+  viewer?.resetView({ animate: false });
+  introPending = true;
+  welcome.show({ waitForTap: config.welcomeWaitsForTapAfterIdle });
+}
+
+// --- keyboard -----------------------------------------------------------------------------
+document.addEventListener('keydown', (event) => {
+  const typing = event.target.closest?.('input, textarea');
+  if (event.key === 'Escape') {
+    if (chat.isOpen()) chat.close();
+    else if (panel.isOpen()) panel.close();
+  } else if (event.key === '/' && !typing && !welcome.isVisible()) {
+    event.preventDefault();
+    panel.open('buildings').then(() => panel.focusSearch());
+  }
+});
+
+// --- start --------------------------------------------------------------------------------
+welcome.show();     // the welcome plays while the map downloads behind it
+loadMap();

@@ -1,111 +1,260 @@
 /**
- * Building panel (shared by the 3D viewer and the accessible building list)
- * ------------------------------------------------------------------------
- * selectBuilding(objectName)  ->  fetch() the building from FastAPI  ->  fill the side panel
- *                             ->  announce it with a 'building-selected' CustomEvent.
+ * Info panel: the four lists (Buildings, Offices & Services, Facilities, Help) and the
+ * building detail view.
  *
- * `objectName` is the 3D object's name in the .glb file. It must equal
- * buildings.spline_object_name in MySQL (the column name is a leftover from the Spline plan;
- * it now simply means "name of the 3D object").
+ * selectBuilding(objectName) -> GET /api/buildings/by-object/<name> -> detail view
+ * `objectName` is the 3D object's name in the .glb and must equal buildings.spline_object_name
+ * in MySQL (the column name is a leftover from the Spline plan).
+ *
+ * Database text is only ever inserted with textContent, never as HTML.
  */
+import { icon } from './icons.js';
 
-export const API_BASE = '/api'; // same origin when FastAPI serves the frontend.
-                                // With Live Server use: 'http://127.0.0.1:8000/api'
+const TITLES = {
+  buildings: 'Buildings',
+  offices: 'Offices & Services',
+  facilities: 'Facilities',
+  help: 'Help',
+};
 
-const titleEl = document.querySelector('#panel-title');
-const descriptionEl = document.querySelector('#panel-description');
-const roomsEl = document.querySelector('#panel-rooms');
-const buildingListEl = document.querySelector('#building-list');
-
-// Cancels the previous request if the user clicks another building before it finishes,
-// so a slow response can never overwrite a newer selection.
-let inflight = null;
-
-// --- helpers --------------------------------------------------------------------------
-/** Build an element with textContent only: database text is never inserted as HTML. */
-function el(tag, text, className) {
+/** Tiny element helper: el('p', 'note', 'Hello') */
+function el(tag, className, text) {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
   if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
   return node;
 }
 
-// --- API calls ------------------------------------------------------------------------
-/** @returns {Promise<object|null>} the building, or null if the name isn't mapped (404) */
-async function fetchBuilding(objectName, signal) {
-  const response = await fetch(
-    `${API_BASE}/buildings/by-object/${encodeURIComponent(objectName)}`,
-    { signal },
-  );
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`API error ${response.status}`);
-  return response.json();
+function iconSpan(name, size = 24) {
+  const span = el('span');
+  span.innerHTML = icon(name, { size }); // static string from icons.js, not user data
+  span.style.display = 'contents';
+  return span;
 }
 
-// --- rendering ------------------------------------------------------------------------
-function renderBuilding(building) {
-  titleEl.textContent = building.name;
-  descriptionEl.textContent = building.description ?? 'No description yet.';
-
-  const list = el('ul');
-  for (const room of building.rooms) {
-    const item = el('li', `Room ${room.room_number} — ${room.purpose ?? 'purpose not listed'}`);
-    if (room.faculty.length > 0) {
-      const people = el('ul');
-      for (const person of room.faculty) {
-        const schedule = person.schedule ? ` (${person.schedule})` : '';
-        people.append(el('li', `${person.name}, ${person.department}${schedule}`, 'muted'));
-      }
-      item.append(people);
-    }
-    list.append(item);
-  }
-  roomsEl.replaceChildren(building.rooms.length ? list : el('p', 'No rooms listed yet.', 'muted'));
+function buttonWithIcon(className, iconName, label) {
+  const button = el('button', className);
+  button.type = 'button';
+  button.append(iconSpan(iconName), document.createTextNode(label));
+  return button;
 }
 
-function renderMessage(title, message) {
-  titleEl.textContent = title;
-  descriptionEl.textContent = message;
-  roomsEl.replaceChildren();
-}
+export function createInfoPanel({
+  panel, titleEl, bodyEl, closeButton, apiBase, groups,
+  onOpenChange, onSectionChange, onBuildingSelected, onAskAgila,
+}) {
+  let isOpen = false;
+  let listSection = 'buildings';   // which list "Back" returns to
+  let currentBuilding = null;
+  let buildingsCache = null;
+  let inflight = null;
+  let renderId = 0;                // ignores answers that arrive after a newer screen was shown
+  let filterInput = null;
 
-// --- public API -----------------------------------------------------------------------
-export async function selectBuilding(objectName) {
-  inflight?.abort();
-  inflight = new AbortController();
-
-  renderMessage('Loading…', '');
-  try {
-    const building = await fetchBuilding(objectName, inflight.signal);
-    if (!building) {
-      renderMessage('Not mapped yet', `No database record for "${objectName}".`);
-      return;
-    }
-    renderBuilding(building);
-    // Tell the rest of the app (the 3D viewer highlights it, chat.js narrows its answers).
-    document.dispatchEvent(new CustomEvent('building-selected', { detail: building }));
-  } catch (error) {
-    if (error.name === 'AbortError') return; // superseded by a newer click: ignore
-    console.error(error);
-    renderMessage('Something went wrong', 'Could not load building data. Please try again.');
-  }
-}
-
-/** One button per building: works by keyboard and screen reader, and without WebGL. */
-export async function renderBuildingMenu() {
-  try {
-    const response = await fetch(`${API_BASE}/buildings`);
+  // --- data ------------------------------------------------------------------------------
+  async function getBuildings() {
+    if (buildingsCache) return buildingsCache;
+    const response = await fetch(`${apiBase}/buildings`);
     if (!response.ok) throw new Error(`API error ${response.status}`);
-    for (const b of await response.json()) {
-      if (!b.spline_object_name) continue;
-      const button = el('button', b.name);
-      button.type = 'button';
-      button.addEventListener('click', () => selectBuilding(b.spline_object_name));
-      const item = el('li');
-      item.append(button);
-      buildingListEl.append(item);
-    }
-  } catch (error) {
-    console.error(error);
+    const all = await response.json();
+    buildingsCache = all.filter((b) => b.spline_object_name).sort((a, b) => a.name.localeCompare(b.name));
+    return buildingsCache;
   }
+
+  // --- shell -----------------------------------------------------------------------------
+  function setOpen(open) {
+    if (open === isOpen) return;
+    isOpen = open;
+    panel.dataset.open = String(open);
+    panel.inert = !open;
+    onOpenChange?.(open);
+  }
+
+  function show(title, ...content) {
+    titleEl.textContent = title;
+    bodyEl.replaceChildren(...content);
+    bodyEl.scrollTop = 0;
+  }
+
+  function errorNote(message, retry) {
+    const box = el('div', 'note note--error');
+    const head = el('div', 'note__head');
+    head.append(iconSpan('triangle-alert'), document.createTextNode(message));
+    const retryButton = buttonWithIcon('btn', 'rotate-cw', 'Try again');
+    retryButton.addEventListener('click', retry);
+    box.append(head, retryButton);
+    return box;
+  }
+
+  // --- lists -----------------------------------------------------------------------------
+  function buildingRow(b) {
+    const row = el('li');
+    const button = el('button', 'row');
+    button.type = 'button';
+    button.append(iconSpan('building-2'), document.createTextNode(b.name));
+    button.addEventListener('click', () => selectBuilding(b.spline_object_name));
+    row.append(button);
+    return row;
+  }
+
+  function renderRows(list, rows) {
+    list.replaceChildren(...rows.map(buildingRow));
+    return list;
+  }
+
+  async function showList(section) {
+    const id = ++renderId;
+    inflight?.abort();
+    listSection = section === 'help' ? listSection : section;
+    currentBuilding = null;
+    setOpen(true);
+    onSectionChange?.(section);
+
+    if (section === 'help') { showHelp(); return; }
+
+    show(TITLES[section], el('p', 'note', 'Loading…'));
+    try {
+      const all = await getBuildings();
+      if (id !== renderId) return;
+
+      if (section === 'buildings') {
+        const list = el('ul', 'list');
+        renderRows(list, all);
+        const field = el('div', 'field');
+        filterInput = el('input');
+        filterInput.type = 'search';
+        filterInput.placeholder = 'Search buildings';
+        filterInput.setAttribute('aria-label', 'Search buildings');
+        filterInput.autocomplete = 'off';
+        filterInput.addEventListener('input', () => {
+          const q = filterInput.value.trim().toLowerCase();
+          renderRows(list, all.filter((b) => b.name.toLowerCase().includes(q)));
+          if (!list.children.length) list.append(el('li', 'note', 'No building matches that.'));
+        });
+        const key = el('kbd', 'keycap', '/');
+        key.setAttribute('aria-hidden', 'true');
+        field.append(filterInput, key);
+        show(TITLES.buildings, field, list);
+        return;
+      }
+
+      const wanted = groups[section] ?? [];
+      const rows = wanted.map((name) => all.find((b) => b.spline_object_name === name)).filter(Boolean);
+      if (!rows.length) {
+        show(TITLES[section], el('p', 'note', `Nothing is listed under ${TITLES[section]} yet. Try Buildings, or ask AGILA.`));
+        return;
+      }
+      show(TITLES[section], renderRows(el('ul', 'list'), rows));
+    } catch (error) {
+      if (id !== renderId) return;
+      console.error(error);
+      show(TITLES[section], errorNote('Couldn\'t load the list.', () => showList(section)));
+    }
+  }
+
+  function showHelp() {
+    const steps = el('div', 'help-steps');
+    steps.append(
+      el('p', undefined, 'Tap a building on the map to see what is inside.'),
+      el('p', undefined, 'Drag to turn the map. Pinch, or use the plus and minus buttons, to zoom.'),
+      el('p', undefined, 'Tap the chat button and ask AGILA where something is.'),
+    );
+    const keyboard = el('div', 'kbd-only');
+    const specs = el('dl', 'specs');
+    for (const [label, key] of [['Search buildings', '/'], ['Close chat or panel', 'Esc']]) {
+      const row = el('div');
+      const dd = el('dd');
+      dd.append(el('kbd', 'keycap', key));
+      row.append(el('dt', undefined, label), dd);
+      specs.append(row);
+    }
+    keyboard.append(el('h3', 'section-title', 'Keyboard'), specs);
+    show(TITLES.help, steps, keyboard);
+  }
+
+  // --- building detail -------------------------------------------------------------------
+  function renderBuilding(building) {
+    const lede = building.description
+      ? el('p', 'building__lede', building.description)
+      : el('p', 'building__lede building__lede--empty', 'No description yet.');
+
+    const nodes = [lede, el('h3', 'section-title', 'Rooms')];
+    if (building.rooms.length) {
+      const specs = el('dl', 'specs');
+      for (const room of building.rooms) {
+        const row = el('div');
+        const dd = el('dd', undefined, room.purpose ?? 'Purpose not listed');
+        for (const person of room.faculty) {
+          const schedule = person.schedule ? ` (${person.schedule})` : '';
+          dd.append(el('span', 'specs__meta', `${person.name}, ${person.department}${schedule}`));
+        }
+        row.append(el('dt', undefined, `Room ${room.room_number}`), dd);
+        specs.append(row);
+      }
+      nodes.push(specs);
+    } else {
+      nodes.push(el('p', 'note', 'No rooms listed yet.'));
+    }
+
+    const actions = el('div', 'building__actions');
+    const ask = buttonWithIcon('btn btn--solid', 'message-circle', 'Ask AGILA about this building');
+    ask.addEventListener('click', () => onAskAgila?.(building));
+    const back = buttonWithIcon('btn', 'chevron-left', `Back to ${TITLES[listSection]}`);
+    back.addEventListener('click', () => showList(listSection));
+    actions.style.display = 'flex';
+    actions.style.flexDirection = 'column';
+    actions.style.alignItems = 'flex-start';
+    actions.style.gap = 'var(--s3)';
+    actions.append(ask, back);
+    nodes.push(actions);
+
+    show(building.name, ...nodes);
+  }
+
+  async function selectBuilding(objectName) {
+    const id = ++renderId;
+    inflight?.abort();
+    inflight = new AbortController();
+    setOpen(true);
+    onSectionChange?.(listSection);
+    show('Loading…', el('p', 'note', 'One moment…'));
+
+    try {
+      const response = await fetch(`${apiBase}/buildings/by-object/${encodeURIComponent(objectName)}`, { signal: inflight.signal });
+      if (id !== renderId) return;
+      if (response.status === 404) {
+        show('Not mapped yet', el('p', 'note', 'This building has no record in the database yet.'));
+        return;
+      }
+      if (!response.ok) throw new Error(`API error ${response.status}`);
+      const building = await response.json();
+      if (id !== renderId) return;
+      currentBuilding = building;
+      renderBuilding(building);
+      titleEl.focus({ preventScroll: true });
+      onBuildingSelected?.(building);
+    } catch (error) {
+      if (error.name === 'AbortError' || id !== renderId) return;
+      console.error(error);
+      show('Something went wrong', errorNote('Couldn\'t load this building.', () => selectBuilding(objectName)));
+    }
+  }
+
+  closeButton.addEventListener('click', () => close());
+
+  function close() {
+    renderId++;
+    inflight?.abort();
+    currentBuilding = null;
+    setOpen(false);
+  }
+
+  return {
+    open: showList,
+    selectBuilding,
+    close,
+    isOpen: () => isOpen,
+    currentBuildingId: () => currentBuilding?.id ?? null,
+    focusSearch() { filterInput?.focus(); },
+  };
 }
