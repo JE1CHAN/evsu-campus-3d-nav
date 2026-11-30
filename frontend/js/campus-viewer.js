@@ -57,6 +57,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
   let modelRoot = null;
   let radius = 100;                                      // rough size of the campus, set in frameModel
   let defaultPose = null;                                // {position, target} of the default view
+  let buildingViewOffset = null;
+  let buildingFocused = false;
   let selectColor = new THREE.Color(0x7b292b);
   let theme = null;
 
@@ -252,6 +254,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     const center = box.getCenter(new THREE.Vector3());
     radius = Math.max(size.x, size.z, 1);
     const position = new THREE.Vector3(center.x + radius * 0.6, center.y + radius * 0.8, center.z + radius * 0.9);
+    buildingViewOffset = new THREE.Vector3(radius * 0.6, radius * 0.8, radius * 0.9).setLength(radius * 0.15);
+    buildingFocused = false;
     const target = center.clone();
     const entrance = root.getObjectByName('entrance');
     if (entrance) {
@@ -263,10 +267,10 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
       const towardCenter = center.clone().sub(target);
       towardCenter.y = 0;
       if (outward.dot(towardCenter) > 0) outward.negate();
-      position.copy(target).addScaledVector(outward, radius * 0.14);
-      position.y += radius * 0.04;
+      position.copy(target).addScaledVector(outward, radius * 0.04);
+      position.y += radius * 0.016;
     }
-    controls.minDistance = radius * 0.15;
+    controls.minDistance = radius * 0.035;
     controls.maxDistance = radius * 2.5;
     camera.near = radius / 500;
     camera.far = radius * 20;
@@ -329,14 +333,18 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     focusBuilding(objectName) {
       const root = buildingRoots.get(objectName);
       setHighlight(root ?? null);
-      if (!root) { pinAnchor = null; needsRender = true; return false; }
+      if (!root) { pinAnchor = null; buildingFocused = false; needsRender = true; return false; }
       const box = new THREE.Box3().setFromObject(root);
       const center = box.getCenter(new THREE.Vector3());
       pinAnchor = new THREE.Vector3(center.x, box.max.y, center.z);
 
-      const offset = camera.position.clone().sub(controls.target);
-      const maxDistance = radius * 0.7;                  // come closer if the view is far away
+      const offset = buildingFocused
+        ? camera.position.clone().sub(controls.target)
+        : buildingViewOffset.clone();
+      const maxDistance = radius * 0.7;
       if (offset.length() > maxDistance) offset.setLength(maxDistance);
+      buildingViewOffset.copy(offset);
+      buildingFocused = true;
       moveCamera(center.clone().add(offset), center, MOVE_MS);
       return true;
     },
@@ -344,10 +352,12 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     clearSelection() {
       setHighlight(null);
       pinAnchor = null;
+      buildingFocused = false;
       needsRender = true;
     },
 
     resetView({ animate = true } = {}) {
+      buildingFocused = false;
       if (defaultPose) moveCamera(defaultPose.position, defaultPose.target, animate ? MOVE_MS : 0);
     },
 

@@ -136,7 +136,10 @@ async function loadMap() {
 
 $('#zoom-in').addEventListener('click', () => viewer?.zoomBy(0.7));
 $('#zoom-out').addEventListener('click', () => viewer?.zoomBy(1 / 0.7));
-$('#reset-view').addEventListener('click', () => viewer?.resetView());
+$('#reset-view').addEventListener('click', () => {
+  viewer?.clearSelection();
+  viewer?.resetView();
+});
 
 // --- idle reset ---------------------------------------------------------------------------
 function resetKiosk() {
