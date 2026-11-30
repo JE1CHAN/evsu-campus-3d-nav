@@ -82,6 +82,7 @@ const welcome = createWelcome({
   onDismiss() {
     idle.resume();
     maybePlayIntro();
+    setTimeout(() => { if (!welcome.isVisible()) setWelcomePose('welcome'); }, 800);   // after the fade-out
     clearTimeout(greetTimer);
     greetTimer = setTimeout(() => { chat.open(); chat.greet(); }, config.chatGreetingDelayMs);
   },
@@ -142,6 +143,13 @@ $('#reset-view').addEventListener('click', () => {
 });
 
 // --- idle reset ---------------------------------------------------------------------------
+/** The welcome shows AGILA waving; after an idle reset he is asleep on his branch. */
+function setWelcomePose(name) {
+  const img = $('.welcome__mascot');
+  img.src = config.poses[name];
+  img.alt = name === 'idle' ? 'AGILA, the EVSU eagle mascot, resting on a branch' : 'AGILA, the EVSU eagle mascot, waving hello';
+}
+
 function resetKiosk() {
   clearTimeout(greetTimer);
   panel.close();
@@ -152,6 +160,7 @@ function resetKiosk() {
   viewer?.clearSelection();
   viewer?.resetView({ animate: false });
   introPending = true;
+  setWelcomePose('idle');
   welcome.show({ waitForTap: config.welcomeWaitsForTapAfterIdle });
 }
 
@@ -168,5 +177,8 @@ document.addEventListener('keydown', (event) => {
 });
 
 // --- start --------------------------------------------------------------------------------
+// Load every pose now, so a picture never pops in late (the kiosk may be on a slow connection).
+for (const src of Object.values(config.poses)) new Image().src = src;
+
 welcome.show();     // the welcome plays while the map downloads behind it
 loadMap();

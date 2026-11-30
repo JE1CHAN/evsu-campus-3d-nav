@@ -24,6 +24,20 @@ export const config = {
   welcomeWaitsForTapAfterIdle: true, // after an idle reset the welcome stays until someone taps
   chatGreetingDelayMs: 1500,      // AGILA opens this long after the welcome closes
 
+  /** AGILA poses (files in frontend/assets/). Change a file name here, nowhere else. */
+  poses: {
+    welcome: 'assets/agila_welcome.png',          // welcome screen
+    idle: 'assets/agila_idle.png',                // welcome screen after an idle reset (asleep on a branch)
+    greeting: 'assets/agila_chat_greeting.png',   // first chat message
+    thinking: 'assets/agila_chat_thinking.png',   // while AGILA works on an answer
+    show: 'assets/agila_chat_show.png',           // answer with a "Show on map" button
+    success: 'assets/agila_success.png',          // found a room or a person
+    noAnswer: 'assets/agila_no_answer_found.png', // "I'm not sure" and chat errors
+    help: 'assets/agila_help.png',                // Help panel
+    loading: 'assets/agila_loading.png',          // map loader
+    noMap: 'assets/agila_no_map.png',             // "Map couldn't load"
+  },
+
   chips: [                         // suggestion buttons under AGILA's greeting
     'Where is the library?',
     'Where is the canteen?',

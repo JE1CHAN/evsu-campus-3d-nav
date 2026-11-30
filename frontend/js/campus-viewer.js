@@ -207,6 +207,20 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     needsRender = true;
   }
 
+  function getBuildingBounds(root) {
+    if (root.name === 'building_technology') {
+      const mainStructure = root.getObjectByName('Cube__37__1');
+      if (mainStructure) return new THREE.Box3().setFromObject(mainStructure);
+    }
+
+    const bounds = new THREE.Box3();
+    root.traverse((node) => {
+      if (!node.isMesh || (root.name === 'building_canteen' && node.name === 'Cube__11_')) return;
+      bounds.expandByObject(node);
+    });
+    return bounds;
+  }
+
   // --- pin -----------------------------------------------------------------------------
   let pinAnchor = null;
   const pinVector = new THREE.Vector3();
@@ -334,9 +348,10 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
       const root = buildingRoots.get(objectName);
       setHighlight(root ?? null);
       if (!root) { pinAnchor = null; buildingFocused = false; needsRender = true; return false; }
-      const box = new THREE.Box3().setFromObject(root);
+      const box = getBuildingBounds(root);
       const center = box.getCenter(new THREE.Vector3());
-      pinAnchor = new THREE.Vector3(center.x, box.max.y, center.z);
+      const pinY = objectName === 'building_canteen' ? center.y : box.max.y;
+      pinAnchor = new THREE.Vector3(center.x, pinY, center.z);
 
       const offset = buildingFocused
         ? camera.position.clone().sub(controls.target)

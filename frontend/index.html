@@ -97,12 +97,14 @@
     <!-- Loader lives inside the map area so the rail stays usable -->
     <div class="map-loader" id="map-loader" data-state="loading" role="status" aria-live="polite">
       <div class="map-loader__body" id="loader-progress">
+        <img class="map-loader__pose" src="./assets/agila_loading.png" width="160" height="160" alt="" decoding="async">
         <p class="map-loader__status"><span id="loader-status">Loading campus map… 0%</span></p>
         <div class="progress" role="progressbar" aria-label="Map download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loader-bar">
           <span class="progress__fill" id="loader-fill"></span>
         </div>
       </div>
       <div class="map-loader__error" id="loader-error" hidden>
+        <img class="map-loader__pose" src="./assets/agila_no_map.png" width="160" height="160" alt="" decoding="async">
         <div class="map-loader__error-head">
           <span data-icon="triangle-alert" data-icon-size="32"></span>
           <h2>Map couldn't load</h2>

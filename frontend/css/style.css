@@ -483,7 +483,18 @@ button { cursor: pointer; }
   gap: var(--s4);
 }
 .msg { max-width: 92%; font-size: var(--text-base); line-height: 1.5; }
-.msg--bot { align-self: flex-start; }
+.msg--bot {
+  --avatar: 80px;
+  align-self: flex-start;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: var(--avatar) minmax(0, 1fr);
+  column-gap: var(--s3);
+  align-items: center;
+}
+.msg__avatar { width: var(--avatar); height: var(--avatar); align-self: start; }
+.msg__avatar .t-icon { width: var(--avatar); height: var(--avatar); object-fit: contain; display: block; }
+.msg__body { min-width: 0; }
 .msg--user {
   align-self: flex-end;
   padding: var(--s2) var(--s4);
@@ -491,6 +502,8 @@ button { cursor: pointer; }
   background: var(--secondary);
   color: var(--on-secondary);
 }
+.map-loader__pose { width: 160px; height: 160px; object-fit: contain; display: block; }
+.help__pose { width: 160px; height: 160px; object-fit: contain; display: block; margin: 0 0 var(--s2); }
 .msg__actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .chip {
@@ -549,6 +562,7 @@ button { cursor: pointer; }
 .chat__send:disabled { opacity: 0.45; cursor: not-allowed; }
 
 @media (max-width: 640px) {
+  .msg--bot { --avatar: 56px; }
   .chat { right: var(--s4); left: calc(var(--rail-w) + var(--s3)); width: auto; bottom: calc(var(--s4) + 64px + var(--s3)); max-height: min(560px, calc(100dvh - 200px)); }
   .chat-toggle { right: var(--s4); bottom: var(--s4); }
 }
@@ -726,6 +740,7 @@ button { cursor: pointer; }
    Small additions used by the JS
    ===================================================================== */
 .kbd-only { display: none; }
+.kbd-only .specs > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }   /* label left, key right */
 @media (hover: hover) and (pointer: fine) { .kbd-only { display: block; } }
 
 /* On phones the chat is nearly full width; hide the zoom buttons while it is open so nothing is covered. */
