@@ -4,6 +4,15 @@ FastAPI + MySQL + Gemini (RAG) + scikit-learn (K-Means) + three.js 3D map (.glb 
 
 ## Quick start
 
+
+```powershell
+Remove-Item -Recurse -Force .venv
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -97,6 +106,7 @@ The building buttons under the map call the same code path, so they work even wi
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat endpoint has no rate limiting or auth. Add both before exposing it publicly (an open endpoint can burn your Gemini quota).
+
 
 ## Suggested 8-week plan
 
