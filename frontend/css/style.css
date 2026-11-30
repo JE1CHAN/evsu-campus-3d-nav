@@ -434,6 +434,7 @@ button { cursor: pointer; }
   color: var(--on-accent);
   transition: filter var(--hover-dur) ease;
 }
+.chat-toggle__avatar { display: block; width: 48px; height: 48px; object-fit: contain; }
 .chat-toggle:active { filter: brightness(0.92); }
 @media (hover: hover) { .chat-toggle:hover { filter: brightness(0.94); } }
 
