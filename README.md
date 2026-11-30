@@ -8,8 +8,11 @@ FastAPI + MySQL + Gemini (RAG) + scikit-learn (K-Means) + three.js 3D map (.glb 
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-mysql -u root -p < database/schema.sql                # create tables
-mysql -u root -p evsu_navigator < database/seed.sql   # SAMPLE data — replace with real data
+mysql -u root -p < database/schema.sql                # create tables (Bash/CMD)
+mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rerun (Bash/CMD)
+# Optional: load real Unity building names instead of sample data.
+# WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
+mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
@@ -17,6 +20,29 @@ uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (
 pytest                                                # tests run without MySQL or an API key
 python -m app.ml.trending --demo                      # ML demo without a database
 python -m app.ml.trending --days 30 --clusters 5      # real run: search_logs -> trending_faqs
+```
+
+### PowerShell
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# PowerShell does not support < for input redirection, so run these through cmd.
+cmd /c "mysql -u root -p < database\schema.sql"
+cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
+
+# Optional: load real Unity building names instead of sample data.
+# WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
+cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
+
+Copy-Item .env.example .env  # then fill in DATABASE_URL + GEMINI_API_KEY
+uvicorn app.main:app --reload
+
+pytest
+python -m app.ml.trending --demo
+python -m app.ml.trending --days 30 --clusters 5
 ```
 
 ## Project structure
