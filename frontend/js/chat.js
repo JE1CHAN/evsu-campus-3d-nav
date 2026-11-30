@@ -19,7 +19,8 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
   let pending = false;
   let session = 0;                 // bumped by reset() so old answers are thrown away
 
-  const scrollToEnd = () => { log.scrollTop = log.scrollHeight; };
+  let follow = true;               // false while the greeting shows, so its picture and first line stay in view
+  const scrollToEnd = () => { if (follow) log.scrollTop = log.scrollHeight; };
 
   function setOpen(open) {
     if (open === isOpen) return;
@@ -42,10 +43,41 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     scrollToEnd();
   }
 
+  /**
+   * AGILA's picture beside a message: two <img> slots in one spot (transitions.dev "icon swap").
+   * It fades/scales in when the message appears, and swapPose() cross-fades to a new pose.
+   */
+  function makeAvatar(pose) {
+    const wrap = document.createElement('span');
+    wrap.className = 'msg__avatar t-icon-swap';
+    wrap.dataset.state = 'b';                       // start on the empty slot, then swap to 'a' = fade in
+    for (const slot of ['a', 'b']) {
+      const img = new Image();
+      img.className = 't-icon';
+      img.dataset.iconSlot = slot;
+      img.alt = '';                                  // decorative: the message text carries the meaning
+      img.decoding = 'async';
+      wrap.append(img);
+    }
+    wrap.querySelector('[data-icon-slot="a"]').src = pose;
+    requestAnimationFrame(() => requestAnimationFrame(() => { wrap.dataset.state = 'a'; }));
+    return wrap;
+  }
+
+  function swapPose(wrap, pose) {
+    const next = wrap.dataset.state === 'a' ? 'b' : 'a';
+    wrap.querySelector(`[data-icon-slot="${next}"]`).src = pose;
+    wrap.dataset.state = next;
+  }
+
+  /** A bot message that shows the thinking pose and three dots until the answer is ready. */
   function addTyping() {
     const message = document.createElement('div');
     message.className = 'msg msg--bot';
-    message.innerHTML = '<span class="typing" role="status" aria-label="AGILA is typing"><i></i><i></i><i></i></span>';
+    const body = document.createElement('div');
+    body.className = 'msg__body';
+    body.innerHTML = '<span class="typing" role="status" aria-label="AGILA is typing"><i></i><i></i><i></i></span>';
+    message.append(makeAvatar(config.poses.thinking), body);
     log.append(message);
     scrollToEnd();
     return message;
@@ -86,12 +118,12 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     return row;
   }
 
-  async function addBot(text, { showOnMap = null, withChips = false, token }) {
-    const message = document.createElement('div');
-    message.className = 'msg msg--bot';
+  /** Fill the typing message with the answer: new pose (cross-fade), dots replaced by the words. */
+  async function addBot(text, { message, pose, showOnMap = null, withChips = false, token }) {
+    swapPose(message.querySelector('.msg__avatar'), pose);
+    const body = message.querySelector('.msg__body');
     const paragraph = document.createElement('p');
-    message.append(paragraph);
-    log.append(message);
+    body.replaceChildren(paragraph);
     await stream(paragraph, text, token);
     if (token !== session) return;
 
@@ -105,7 +137,7 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
       button.append(document.createTextNode(`Show ${showOnMap.name} on map`));
       button.addEventListener('click', () => onShowOnMap(showOnMap));
       actions.append(button);
-      message.append(actions);
+      body.append(actions);
     }
     if (withChips) log.append(chipsRow(send));
     scrollToEnd();
@@ -123,10 +155,11 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     const typing = addTyping();
     await wait(MIN_TYPING_MS);
     if (token !== session) return;
-    typing.remove();
     const text = `Hi! I'm ${config.botName}, your campus guide. Ask me where a building or room is, or tap a suggestion below.`;
     history.push({ role: 'bot', text });
-    await addBot(text, { withChips: true, token });
+    follow = false;
+    await addBot(text, { message: typing, pose: config.poses.greeting, withChips: true, token });
+    log.scrollTop = 0;
   }
 
   async function send(text) {
@@ -134,6 +167,7 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     if (question.length < 2 || pending) return;
     const token = session;
     pending = true;
+    follow = true;
     sendButton.disabled = true;
     removeChips();
     history.push({ role: 'user', text: question });
@@ -149,14 +183,15 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     }
     if (token !== session) return;       // the kiosk was reset while we waited
 
-    typing.remove();
     pending = false;
     sendButton.disabled = false;
     const answer = reply?.text ?? 'Sorry, I could not answer just now. Please try again in a moment.';
     history.push({ role: 'bot', text: answer });
     // No match on the server (no sources, nothing to show): offer the suggestions again.
     const noMatch = !reply || (!reply.showOnMap && reply.sources.length === 0);
-    await addBot(answer, { showOnMap: reply?.showOnMap ?? null, withChips: noMatch, token });
+    const { poses } = config;
+    const pose = !reply || noMatch ? poses.noAnswer : reply.showOnMap ? poses.show : poses.success;
+    await addBot(answer, { message: typing, pose, showOnMap: reply?.showOnMap ?? null, withChips: noMatch, token });
   }
 
   form.addEventListener('submit', (event) => {
@@ -180,6 +215,7 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
       pending = false;
       sendButton.disabled = false;
       greeted = false;
+      follow = true;
       history.length = 0;
       log.replaceChildren();
       input.value = '';

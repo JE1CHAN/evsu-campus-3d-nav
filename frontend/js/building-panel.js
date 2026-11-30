@@ -9,6 +9,7 @@
  * Database text is only ever inserted with textContent, never as HTML.
  */
 import { icon } from './icons.js';
+import { config } from './config.js';
 
 const TITLES = {
   buildings: 'Buildings',
@@ -169,7 +170,11 @@ export function createInfoPanel({
       specs.append(row);
     }
     keyboard.append(el('h3', 'section-title', 'Keyboard'), specs);
-    show(TITLES.help, steps, keyboard);
+    const pose = el('img', 'help__pose');
+    pose.src = config.poses.help;
+    pose.alt = '';                      // decorative
+    pose.width = pose.height = 160;
+    show(TITLES.help, pose, steps, keyboard);
   }
 
   // --- building detail -------------------------------------------------------------------
