@@ -1,0 +1,100 @@
+:root {
+  --maroon: #7a1f2b;
+  --bg: #f6f4f2;
+  --card: #ffffff;
+  --text: #1f1d1d;
+  --muted: #6b6464;
+  --border: #ddd6d2;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171414;
+    --card: #231f1f;
+    --text: #f1ecea;
+    --muted: #b3aaa7;
+    --border: #3a3333;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  background: var(--maroon);
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+}
+header h1 { margin: 0; font-size: 1.25rem; }
+
+main {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  grid-template-columns: 2fr 1fr;
+  grid-template-areas: "map panel" "map chat";
+}
+.map   { grid-area: map; }
+.panel { grid-area: panel; }
+.chat  { grid-area: chat; }
+
+/* On phones: one column, map first */
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; grid-template-areas: "map" "panel" "chat"; }
+}
+
+.map, .panel, .chat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+
+h2 { margin-top: 0; font-size: 1.1rem; }
+
+#campus-canvas {
+  width: 100%;
+  height: 55vh;
+  min-height: 280px;
+  display: block;
+  border-radius: 0.5rem;
+  background: #00000014;
+}
+
+#map-status, .muted { color: var(--muted); font-size: 0.9rem; }
+
+#building-list, #trending-list { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--maroon);
+  background: transparent;
+  color: var(--maroon);
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+}
+button:hover, button:focus-visible { background: var(--maroon); color: #fff; }
+@media (prefers-color-scheme: dark) { button { color: #f0b9c0; border-color: #f0b9c0; } }
+
+#chat-log { list-style: none; padding: 0; max-height: 260px; overflow-y: auto; }
+#chat-log li { margin: 0.4rem 0; padding: 0.5rem 0.75rem; border-radius: 0.5rem; background: var(--bg); }
+#chat-log li.user { border-left: 3px solid var(--maroon); }
+
+#chat-form { display: grid; gap: 0.4rem; }
+#chat-form input {
+  font: inherit; padding: 0.5rem; border: 1px solid var(--border);
+  border-radius: 0.5rem; background: var(--bg); color: inherit;
+}
+#chat-form button { justify-self: start; background: var(--maroon); color: #fff; }
+
+#campus-canvas:focus-visible { outline: 3px solid var(--maroon); outline-offset: 2px; }
+
+footer { padding: 0.5rem 1rem 1rem; color: var(--muted); }

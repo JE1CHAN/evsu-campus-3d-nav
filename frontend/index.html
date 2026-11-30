@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EVSU-OC 3D Campus Navigator</title>
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Lets the browser resolve `import ... from 'three'` to our local copy (no CDN needed on demo day).
+       Must appear BEFORE any module script. -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>EVSU-OC 3D Campus Navigator</h1>
+  </header>
+
+  <main>
+    <section class="map" aria-labelledby="map-heading">
+      <h2 id="map-heading">Campus map</h2>
+      <canvas id="campus-canvas" tabindex="0"
+              aria-label="Interactive 3D campus map. Drag to rotate, scroll to zoom, click a building. The building list below does the same by keyboard."></canvas>
+      <p id="map-status" role="status">Loading 3D map…</p>
+
+      <!-- Keyboard / screen-reader friendly alternative to clicking the 3D canvas -->
+      <nav aria-label="Buildings">
+        <ul id="building-list"></ul>
+      </nav>
+    </section>
+
+    <aside class="panel" aria-labelledby="panel-title" aria-live="polite">
+      <h2 id="panel-title">Select a building</h2>
+      <p id="panel-description">Click a building on the map to see its rooms and faculty.</p>
+      <div id="panel-rooms"></div>
+    </aside>
+
+    <section class="chat" aria-labelledby="chat-heading">
+      <h2 id="chat-heading">Ask the campus assistant</h2>
+      <ol id="chat-log" aria-live="polite"></ol>
+
+      <form id="chat-form">
+        <label for="chat-input">Your question</label>
+        <input id="chat-input" name="question" type="text" minlength="2" maxlength="500"
+               autocomplete="off" required placeholder="e.g. Where is the registrar?">
+        <button type="submit">Ask</button>
+      </form>
+
+      <h3>Trending questions</h3>
+      <ul id="trending-list"></ul>
+    </section>
+  </main>
+
+  <footer id="credits">
+    <!-- TODO (team): name the sources of the 3D model, e.g. "Campus model based on the EVSU-OC
+         Unity project by <seniors>" and, if any map data came from OpenStreetMap,
+         "Map data © OpenStreetMap contributors". -->
+    <small>3D model credits: <em>add your sources here</em></small>
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/chat.js"></script>
+</body>
+</html>

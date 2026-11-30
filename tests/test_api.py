@@ -1,0 +1,95 @@
+"""API tests. Run from the project root:  pytest
+
+Uses an in-memory SQLite database and a fake Gemini, so no MySQL server or API key is needed.
+This is the benefit of `Depends(get_db)`: tests can swap the database out.
+"""
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import get_db
+from app.main import app
+from app.models.entities import Base, Building, Faculty, Room, SearchLog, TrendingFAQ
+from app.routers import chat as chat_router
+
+engine = create_engine(
+    "sqlite://",
+    poolclass=StaticPool,                       # one shared in-memory DB for all connections
+    connect_args={"check_same_thread": False},  # FastAPI runs sync routes in worker threads
+)
+TestSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    Base.metadata.create_all(engine)
+    with TestSession() as db:
+        it = Building(name="IT Building", spline_object_name="building_it",
+                      description="Computer laboratories and IT offices.")
+        lab = Room(building=it, room_number="101", purpose="Computer Laboratory 1")
+        office = Room(building=it, room_number="201", purpose="IT Faculty Room")
+        db.add_all([it, lab, office,
+                    Faculty(name="Prof. Sample One", department="Information Technology",
+                            room=office, schedule="Mon/Wed 9-11"),
+                    TrendingFAQ(clustered_topic="where is the registrar", frequency_count=9)])
+        db.commit()
+
+    def override_get_db():
+        with TestSession() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    captured = {}
+
+    def fake_gemini(prompt: str) -> str:
+        captured["prompt"] = prompt
+        return "The computer lab is in the IT Building, Room 101."
+
+    monkeypatch.setattr(chat_router, "ask_gemini", fake_gemini)  # patch where it is USED
+    test_client = TestClient(app)
+    test_client.captured = captured
+    yield test_client
+
+    app.dependency_overrides.clear()
+    Base.metadata.drop_all(engine)
+
+
+def test_chat_returns_answer_sources_and_logs_query(client):
+    response = client.post("/api/chat", json={"question": "Where is the computer laboratory?"})
+    assert response.status_code == 200
+    body = response.json()
+    assert "Room 101" in body["answer"]
+    assert any(s["type"] == "room" for s in body["sources"])
+
+    # RAG: the DB row must have been injected into the prompt Gemini receives
+    assert "Computer Laboratory 1" in client.captured["prompt"]
+    # ML feed: the question must be logged
+    with TestSession() as db:
+        assert db.scalars(select(SearchLog.user_query)).all() == ["Where is the computer laboratory?"]
+
+
+def test_chat_rejects_invalid_payload(client):
+    assert client.post("/api/chat", json={"question": " "}).status_code == 422
+    assert client.post("/api/chat", json={"question": "x" * 501}).status_code == 422
+    assert client.post("/api/chat", json={"question": "hello", "building_id": 0}).status_code == 422
+
+
+def test_building_by_spline_object_includes_rooms_and_faculty(client):
+    response = client.get("/api/buildings/by-object/building_it")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "IT Building"
+    rooms = {r["room_number"]: r for r in body["rooms"]}
+    assert rooms["201"]["faculty"][0]["name"] == "Prof. Sample One"
+
+
+def test_unknown_building_returns_404(client):
+    assert client.get("/api/buildings/by-object/building_nope").status_code == 404
+    assert client.get("/api/buildings/999").status_code == 404
+
+
+def test_trending_faqs(client):
+    body = client.get("/api/faqs/trending").json()
+    assert body[0]["clustered_topic"] == "where is the registrar"

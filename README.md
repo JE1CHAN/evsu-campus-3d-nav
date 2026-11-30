@@ -1,2 +1,111 @@
-# evsu-campus-3d-nav
-2nd
+# EVSU-OC 3D Campus Navigator & Smart AI Assistant
+
+FastAPI + MySQL + Gemini (RAG) + scikit-learn (K-Means) + three.js 3D map (.glb model).
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+mysql -u root -p < database/schema.sql                # create tables (Bash/CMD)
+mysql -u root -p evsu_navigator < database/seed.sql   # SAMPLE data — replace with real data (Bash/CMD)
+# PowerShell equivalents:
+Get-Content .\database\schema.sql | mysql -u root -p
+Get-Content .\database\seed.sql | mysql -u root -p evsu_navigator
+
+cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
+uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
+
+pytest                                                # tests run without MySQL or an API key
+python -m app.ml.trending --demo                      # ML demo without a database
+python -m app.ml.trending --days 30 --clusters 5      # real run: search_logs -> trending_faqs
+```
+
+## Project structure
+
+```
+evsu-campus-navigator/
+├── app/
+│   ├── main.py              # FastAPI app, CORS, router registration, serves /frontend
+│   ├── config.py            # Settings from .env (pydantic-settings)
+│   ├── database.py          # SQLAlchemy engine + get_db() dependency
+│   ├── models/
+│   │   └── entities.py      # SQLAlchemy tables  (how data is STORED)
+│   ├── schemas/
+│   │   ├── chat.py          # Pydantic: ChatRequest / ChatResponse
+│   │   └── campus.py        # Pydantic: building / room / faculty / FAQ responses
+│   ├── routers/             # HTTP layer only — thin, no business logic
+│   │   ├── chat.py          # POST /api/chat           (RAG endpoint)
+│   │   ├── buildings.py     # GET  /api/buildings...   (3D map data)
+│   │   └── faqs.py          # GET  /api/faqs/trending
+│   ├── services/            # Business logic, reusable and testable
+│   │   ├── retrieval.py     # R: query MySQL for relevant records
+│   │   └── llm.py           # A+G: build prompt, call Gemini
+│   └── ml/
+│       └── trending.py      # TF-IDF + K-Means job (CLI script, run on a schedule)
+├── database/
+│   ├── schema.sql           # CREATE TABLE statements
+│   └── seed.sql             # sample data
+├── frontend/
+│   ├── index.html           # import map -> local three.js (no CDN needed)
+│   ├── css/style.css
+│   ├── models/campus.glb    # the 3D campus (PLACEHOLDER boxes until you export the real one)
+│   ├── vendor/              # three.js + loaders + Draco decoder, copied in (works offline)
+│   └── js/
+│       ├── main.js          # entry point: building list first, then loads the 3D viewer
+│       ├── campus-viewer.js # three.js: load .glb, orbit, click a building -> name
+│       ├── building-panel.js# fetch() building data -> side panel (shared by 3D + menu)
+│       └── chat.js          # chat widget + trending FAQ buttons
+├── tools/inspect_glb.py     # checks size, triangles, building names, DB match of a .glb
+├── docs/UNITY_TO_WEB_GUIDE.md  # Unity -> Blender -> campus.glb, step by step
+├── tests/test_api.py
+├── requirements.txt
+└── .env.example
+```
+
+**Layering rule:** `routers` call `services`, `services` call `models`. Routers never write SQL; services never import FastAPI.
+
+## API summary
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/chat` | RAG chatbot. Body: `{"question": "...", "building_id": 1}` (`building_id` optional) |
+| GET | `/api/buildings` | List buildings |
+| GET | `/api/buildings/by-object/{object_name}` | Building + rooms + faculty, looked up by 3D object name |
+| GET | `/api/buildings/{id}` | Same, by database id |
+| GET | `/api/faqs/trending?limit=5` | Output of the ML job |
+| GET | `/api/health` | Liveness check |
+
+## Connecting the 3D model to the database
+
+1. Name each clickable building object in the model `building_<code>` (e.g. `building_it`). Use only lowercase letters, digits and underscores.
+2. Put the identical string in `buildings.spline_object_name` (the column name is a leftover from the Spline plan; it now means "name of the 3D object").
+3. Export the model as `frontend/models/campus.glb` and check it: `python tools/inspect_glb.py frontend/models/campus.glb`
+4. Run the server and open http://127.0.0.1:8000. Click a building.
+
+Full workflow from the seniors' Unity project: `docs/UNITY_TO_WEB_GUIDE.md`.
+The placeholder `campus.glb` is just a few named boxes so you can test the click bridge; replace it.
+The building buttons under the map call the same code path, so they work even without WebGL.
+
+## Things to verify / decide as a team
+
+- **Sample data is placeholder.** Building, room and faculty names in `seed.sql` are invented. Replace them with real EVSU-OC data.
+- **Gemini model name** is set in `.env` (`GEMINI_MODEL`). Model names change; check the Gemini docs before demo day.
+- **Model credits & permission.** If you reuse the seniors' Unity model or OpenStreetMap-based data, get permission, credit them in the `#credits` footer of `index.html`, and check with your instructor.
+- **Model size.** Keep `campus.glb` under ~15 MB (the inspector warns you). Slow loading was the problem with the Unity build.
+- `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
+- The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
+- Chat endpoint has no rate limiting or auth. Add both before exposing it publicly (an open endpoint can burn your Gemini quota).
+
+## Suggested 8-week plan
+
+| Weeks | Focus |
+|---|---|
+| 1 | Run this scaffold; collect real building/room/faculty data; start the 3D model (SketchUp/TopoExport or Unity export -> Blender) |
+| 2–3 | Finish DB seed with real data; CRUD/admin endpoints; name 3D objects `building_*` to match the DB |
+| 4 | Export `campus.glb`; check it with `tools/inspect_glb.py`; polish the UI |
+| 5 | Tune the RAG prompt and retrieval; collect test questions (English/Tagalog/Waray) |
+| 6 | Run the ML job on real logs; tune k; show trending FAQs in the UI |
+| 7 | Rate limiting, error handling, more tests, deployment |
+| 8 | Documentation, demo script, buffer |

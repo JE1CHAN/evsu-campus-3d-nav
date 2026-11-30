@@ -1,0 +1,90 @@
+-- =====================================================================
+-- EVSU-OC 3D Campus Navigator — MySQL 8 schema
+-- Run:  mysql -u root -p < database/schema.sql
+-- =====================================================================
+
+CREATE DATABASE IF NOT EXISTS evsu_navigator
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE evsu_navigator;
+
+-- ---------------------------------------------------------------------
+-- 1. buildings
+--    One row per 3D building. `spline_object_name` is the bridge between
+--    the 3D scene and the database: it must match the object's NAME in
+--    the .glb file exactly (e.g. "building_it"). The column keeps its original name
+--    from the Spline plan; it now simply means "name of the 3D object".
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS buildings (
+  id                 INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+  name               VARCHAR(120)  NOT NULL,
+  spline_object_name VARCHAR(100)  NULL,
+  description        TEXT          NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_buildings_name (name),
+  UNIQUE KEY uq_buildings_spline_object (spline_object_name)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 2. rooms
+--    A building has many rooms. Deleting a building deletes its rooms.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS rooms (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  building_id  INT UNSIGNED NOT NULL,
+  room_number  VARCHAR(30)  NOT NULL,
+  purpose      VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_rooms_building_number (building_id, room_number),
+  CONSTRAINT fk_rooms_building
+    FOREIGN KEY (building_id) REFERENCES buildings (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 3. faculty
+--    Faculty keep their record if a room is removed (room_id -> NULL).
+--    `schedule` is free text for now (e.g. "Mon/Wed 9:00-11:00 consultation").
+--    Later improvement: a separate `faculty_schedules` table.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS faculty (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(150) NOT NULL,
+  department  VARCHAR(120) NOT NULL,
+  room_id     INT UNSIGNED NULL,
+  schedule    TEXT         NULL,
+  PRIMARY KEY (id),
+  KEY idx_faculty_department (department),
+  CONSTRAINT fk_faculty_room
+    FOREIGN KEY (room_id) REFERENCES rooms (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 4. search_logs
+--    Every chatbot question is stored here. The ML job clusters this
+--    table. BIGINT because logs grow much faster than the other tables.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS search_logs (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_query  VARCHAR(500)    NOT NULL,
+  `timestamp` DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_search_logs_timestamp (`timestamp`)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 5. trending_faqs
+--    Output of the K-Means job. Fully rewritten on every run, so it is a
+--    small "read model" the frontend can query cheaply.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS trending_faqs (
+  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  clustered_topic  VARCHAR(255) NOT NULL,
+  frequency_count  INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_trending_frequency (frequency_count)
+) ENGINE=InnoDB;
