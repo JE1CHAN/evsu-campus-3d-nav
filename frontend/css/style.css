@@ -565,15 +565,33 @@ button { cursor: pointer; }
   inset: 0;
   z-index: 100;
   display: grid;
-  align-content: center;
-  padding: clamp(32px, 7vw, 160px);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);   /* text on maroon | AGILA on cream */
   background: var(--secondary);
   color: var(--on-secondary);
   opacity: 1;
   transition: opacity 700ms var(--ease-in-out);
 }
 .welcome[data-state="leaving"] { opacity: 0; pointer-events: none; }
-.welcome__inner { display: flex; flex-direction: column; align-items: flex-start; max-width: 22ch; max-width: min(1100px, 100%); }
+.welcome__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(32px, 6vw, 120px);
+}
+.welcome__art {
+  display: grid;
+  place-items: center;
+  padding: var(--s8);
+  background: var(--on-secondary);      /* cream in both themes: the eagle needs a light ground */
+  min-height: 0;
+}
+.welcome__mascot {
+  width: min(100%, 72dvh);
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+}
 .welcome__title {
   font-size: var(--text-welcome);
   font-weight: 800;
@@ -602,6 +620,18 @@ button { cursor: pointer; }
   font-size: var(--text-lg);
   font-weight: 600;
   opacity: 0.92;
+}
+@media (max-width: 800px), (orientation: portrait) {   /* phone and portrait kiosks: text on top, AGILA below */
+  .welcome { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 40dvh); }
+  .welcome__inner { padding: var(--s8) clamp(24px, 6vw, 64px); }
+  .welcome__art { position: relative; padding: 0; }
+  .welcome__mascot {                 /* pinned to the cell: percentage heights do not resolve inside a grid row */
+    position: absolute;
+    inset: var(--s4);
+    width: calc(100% - 2 * var(--s4));
+    height: calc(100% - 2 * var(--s4));
+    max-height: none;
+  }
 }
 .welcome:focus { outline: none; }
 .welcome :focus-visible { outline-color: var(--on-secondary); }
