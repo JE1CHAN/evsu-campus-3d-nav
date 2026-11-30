@@ -252,14 +252,28 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     const center = box.getCenter(new THREE.Vector3());
     radius = Math.max(size.x, size.z, 1);
     const position = new THREE.Vector3(center.x + radius * 0.6, center.y + radius * 0.8, center.z + radius * 0.9);
+    const target = center.clone();
+    const entrance = root.getObjectByName('entrance');
+    if (entrance) {
+      target.copy(new THREE.Box3().setFromObject(entrance).getCenter(new THREE.Vector3()));
+      const outward = entrance.localToWorld(new THREE.Vector3(1, 0, 0))
+        .sub(entrance.getWorldPosition(new THREE.Vector3()));
+      outward.y = 0;
+      outward.normalize();
+      const towardCenter = center.clone().sub(target);
+      towardCenter.y = 0;
+      if (outward.dot(towardCenter) > 0) outward.negate();
+      position.copy(target).addScaledVector(outward, radius * 0.14);
+      position.y += radius * 0.04;
+    }
     controls.minDistance = radius * 0.15;
     controls.maxDistance = radius * 2.5;
     camera.near = radius / 500;
     camera.far = radius * 20;
     camera.updateProjectionMatrix();
-    defaultPose = { position, target: center.clone() };
+    defaultPose = { position, target };
     camera.position.copy(position);
-    controls.target.copy(center);
+    controls.target.copy(target);
     controls.update();
     updateFog();
   }

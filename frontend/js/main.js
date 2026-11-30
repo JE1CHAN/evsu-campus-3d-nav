@@ -1,8 +1,8 @@
 /**
  * Page entry point: creates the parts and connects them.
  *
- *   welcome --closes--> map intro --1.5 s--> Navi greets
- *   rail / map tap / Navi "Show on map" --> info panel --> map highlight + pin
+ *   welcome --closes--> map intro --1.5 s--> AGILA greets
+ *   rail / map tap / AGILA "Show on map" --> info panel --> map highlight + pin
  *   no input for 90 s --> idle reset --> welcome again
  *
  * The map module is loaded with import() so that a browser without WebGL shows the
@@ -56,7 +56,7 @@ const panel = createInfoPanel({
   onOpenChange: (open) => { updateInset(); if (!open) nav.setActive('map'); },
   onSectionChange: (section) => nav.setActive(section),
   onBuildingSelected: (building) => viewer?.focusBuilding(building.spline_object_name),
-  onAskNavi(building) {
+  onAskAgila(building) {
     chat.open();
     chat.send(`Tell me about the ${building.name}`);
   },

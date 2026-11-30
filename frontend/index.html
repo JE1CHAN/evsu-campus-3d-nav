@@ -5,7 +5,8 @@
   <!-- user-scalable=no: kiosk. The page itself must not pinch-zoom; the 3D canvas handles its own pinch. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>EVSU-OC Campus Navigator</title>
+  <title>E-KLIK Campus Navigator</title>
+  <link rel="icon" href="assets/agila_chat_icon.png" type="image/x-icon">
   <meta name="description" content="Find any building, room, or office on the EVSU Ormoc Campus.">
 
   <link rel="preload" href="vendor/fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -126,19 +127,19 @@
   </main>
 </div>
 
-<!-- ============================ Navi chat ============================ -->
+<!-- ============================ AGILA chat ============================ -->
 <button class="chat-toggle" id="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-panel">
   <span class="t-icon-swap" id="chat-icons" data-state="a">
     <span class="t-icon" data-icon-slot="a"><img class="chat-toggle__avatar" src="./assets/agila_chat_icon.png" alt=""></span>
     <span class="t-icon" data-icon-slot="b" data-icon="x" data-icon-size="30"></span>
   </span>
-  <span class="sr-only" id="chat-toggle-label">Open chat with Navi</span>
+  <span class="sr-only" id="chat-toggle-label">Open chat with AGILA</span>
 </button>
 
 <section class="chat t-panel-slide" id="chat-panel" data-open="false" inert aria-labelledby="chat-name">
   <header class="chat__head">
     <div class="chat__title">
-      <h2 class="chat__name" id="chat-name">Navi</h2>
+      <h2 class="chat__name" id="chat-name">AGILA</h2>
       <span class="chat__role">Your campus guide</span>
     </div>
     <button class="icon-btn" id="chat-close" type="button" aria-label="Close chat (Esc)">
@@ -147,7 +148,7 @@
   </header>
   <div class="chat__log" id="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
   <form class="chat__form" id="chat-form" autocomplete="off">
-    <label class="sr-only" for="chat-input">Ask Navi a question</label>
+    <label class="sr-only" for="chat-input">Ask AGILA a question</label>
     <input id="chat-input" type="text" inputmode="search" enterkeyhint="send" placeholder="Ask a question" maxlength="300">
     <button class="chat__send" id="chat-send" type="submit" aria-label="Send message"><span data-icon="send" data-icon-size="26"></span></button>
   </form>

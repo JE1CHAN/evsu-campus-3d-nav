@@ -417,7 +417,7 @@ button { cursor: pointer; }
 .help-steps { display: flex; flex-direction: column; gap: var(--s3); max-width: 40ch; margin-bottom: var(--s6); }
 
 /* =====================================================================
-   Chat (Navi)
+   Chat (AGILA)
    ===================================================================== */
 .chat-toggle {
   position: fixed;
@@ -553,7 +553,7 @@ button { cursor: pointer; }
   .chat-toggle { right: var(--s4); bottom: var(--s4); }
 }
 
-/* Streaming reveal of Navi's words (transitions.dev "streaming text") */
+/* Streaming reveal of AGILA's words (transitions.dev "streaming text") */
 .t-stream-w { opacity: 0; filter: blur(var(--stream-blur)); transition: opacity var(--stream-fade) var(--stream-ease), filter var(--stream-fade) var(--stream-ease); }
 .t-stream-w.is-in { opacity: 1; filter: blur(0); }
 

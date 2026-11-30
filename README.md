@@ -107,7 +107,7 @@ The building buttons under the map call the same code path, so they work even wi
 | 7 | Rate limiting, error handling, more tests, deployment |
 | 8 | Documentation, demo script, buffer |
 
-## Chat provider (Navi)
+## Chat provider (AGILA)
 
 `CHAT_PROVIDER` in `.env` decides who answers `/api/chat`:
 

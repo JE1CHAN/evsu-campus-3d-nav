@@ -1,7 +1,7 @@
 /**
- * Navi chat widget (UI only). Messages go through chat-service.js; this file never calls an AI.
+ * AGILA chat widget (UI only). Messages go through chat-service.js; this file never calls an AI.
  * Motion: panel-slide open/close, icon swap on the toggle, a typing indicator before each
- * answer, and Navi's words fading in one by one. All of it is instant with reduced motion.
+ * answer, and AGILA's words fading in one by one. All of it is instant with reduced motion.
  */
 import { config, prefersReducedMotion } from './config.js';
 import { icon } from './icons.js';
@@ -45,7 +45,7 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
   function addTyping() {
     const message = document.createElement('div');
     message.className = 'msg msg--bot';
-    message.innerHTML = '<span class="typing" role="status" aria-label="Navi is typing"><i></i><i></i><i></i></span>';
+    message.innerHTML = '<span class="typing" role="status" aria-label="AGILA is typing"><i></i><i></i><i></i></span>';
     log.append(message);
     scrollToEnd();
     return message;

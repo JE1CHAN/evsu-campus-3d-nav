@@ -41,7 +41,7 @@ function buttonWithIcon(className, iconName, label) {
 
 export function createInfoPanel({
   panel, titleEl, bodyEl, closeButton, apiBase, groups,
-  onOpenChange, onSectionChange, onBuildingSelected, onAskNavi,
+  onOpenChange, onSectionChange, onBuildingSelected, onAskAgila,
 }) {
   let isOpen = false;
   let listSection = 'buildings';   // which list "Back" returns to
@@ -141,7 +141,7 @@ export function createInfoPanel({
       const wanted = groups[section] ?? [];
       const rows = wanted.map((name) => all.find((b) => b.spline_object_name === name)).filter(Boolean);
       if (!rows.length) {
-        show(TITLES[section], el('p', 'note', `Nothing is listed under ${TITLES[section]} yet. Try Buildings, or ask Navi.`));
+        show(TITLES[section], el('p', 'note', `Nothing is listed under ${TITLES[section]} yet. Try Buildings, or ask AGILA.`));
         return;
       }
       show(TITLES[section], renderRows(el('ul', 'list'), rows));
@@ -157,7 +157,7 @@ export function createInfoPanel({
     steps.append(
       el('p', undefined, 'Tap a building on the map to see what is inside.'),
       el('p', undefined, 'Drag to turn the map. Pinch, or use the plus and minus buttons, to zoom.'),
-      el('p', undefined, 'Tap the chat button and ask Navi where something is.'),
+      el('p', undefined, 'Tap the chat button and ask AGILA where something is.'),
     );
     const keyboard = el('div', 'kbd-only');
     const specs = el('dl', 'specs');
@@ -197,8 +197,8 @@ export function createInfoPanel({
     }
 
     const actions = el('div', 'building__actions');
-    const ask = buttonWithIcon('btn btn--solid', 'message-circle', 'Ask Navi about this building');
-    ask.addEventListener('click', () => onAskNavi?.(building));
+    const ask = buttonWithIcon('btn btn--solid', 'message-circle', 'Ask AGILA about this building');
+    ask.addEventListener('click', () => onAskAgila?.(building));
     const back = buttonWithIcon('btn', 'chevron-left', `Back to ${TITLES[listSection]}`);
     back.addEventListener('click', () => showList(listSection));
     actions.style.display = 'flex';

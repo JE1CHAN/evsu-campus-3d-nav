@@ -13,7 +13,7 @@ Existing codebase, kept as is: FastAPI (Python) backend, MySQL, and a plain HTML
 Students, parents, and campus visitors at Eastern Visayas State University - Ormoc Campus, standing at a large touchscreen kiosk (arm's length) and, secondarily, on phones. Their job: find a building, room, or office in seconds and know how to get there.
 
 ## Product Purpose
-An interactive 3D map of the real campus plus a campus assistant ("Navi") that answers where things are. Success: a first-time visitor finds the place they came for without asking a person.
+An interactive 3D map of the real campus plus a campus assistant ("AGILA") that answers where things are. Success: a first-time visitor finds the place they came for without asking a person.
 
 ## Positioning
 The map is the actual EVSU-OC campus model, and the assistant answers from the campus's own database rather than general knowledge.
@@ -27,7 +27,7 @@ Unattended public touchscreen in landscape, left rail navigation, idle reset aft
 - The 3D model is currently ~18 MB; load time matters, so loading must show real progress.
 - Left rail sections chosen: Map, Buildings, Offices & Services, Facilities, Help. Events is not included for now.
 - Undecided / missing: real data for offices, services and facilities; building descriptions; rooms and faculty.
-- School name: Eastern Visayas State University - Ormoc Campus. Assistant name: Navi.
+- School name: Eastern Visayas State University - Ormoc Campus. Assistant name: AGILA.
 
 ## Brand Commitments
 Volunteered by the user as binding for this redesign: secondary maroon `#7B292B`, accent gold `#F5C400` (fills, pins, outlines only; dark text on gold), main off-white `#FAF7F2` / dark `#141110`; Source Serif 4 for headings and Public Sans for body; 60/30/10 color proportions.
