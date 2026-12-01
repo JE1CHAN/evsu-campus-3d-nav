@@ -52,17 +52,17 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #141110;
-  --surface: #1e1a18;
+  --bg: #0c0d0f;
+  --surface: #121417;
   --text: #f5f1ea;
-  --text-muted: #b8b0a6;
-  --line: #3b3431;
-  --track: #2a2523;
+  --text-muted: #9ca3af;
+  --line: #23272e;
+  --track: #1b1e23;
 
-  --secondary: #7b292b;      /* still the rail and chat header colour */
-  --on-secondary: #faf7f2;
-  --secondary-ink: #e3a1a3;  /* lighter tint for text and icons on dark: 8.1:1 (the brief's #a8494b is only 3.1:1) */
-  --heading: #e3a1a3;
+  --secondary: #a11729;      /* still the rail and chat header colour */
+  --on-secondary: #ffffff;
+  --secondary-ink: #e03a50;  /* lighter tint for text and icons on dark: 8.1:1 (the brief's #a8494b is only 3.1:1) */
+  --heading: #ffffff;
 
   --accent: #f5c400;
   --on-accent: #1c1917;
