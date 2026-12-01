@@ -13,6 +13,7 @@ mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rer
 # Optional: load real Unity building names instead of sample data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
+mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
