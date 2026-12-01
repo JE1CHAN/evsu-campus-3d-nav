@@ -19,6 +19,24 @@ function write(value) {
   } catch { /* storage blocked: the theme still works, it just is not remembered */ }
 }
 
+function syncThemeToggle(isDark) {
+  const btn = document.querySelector('.rail__bottom .rail__item');
+  if (!btn) return;
+
+  btn.setAttribute('aria-pressed', String(isDark));
+  btn.classList.toggle('is-on', isDark);
+
+  const iconSwap = btn.querySelector('.t-icon-swap');
+  if (iconSwap) {
+    iconSwap.dataset.state = isDark ? 'b' : 'a';
+  }
+
+  const label = btn.querySelector('.rail__label');
+  if (label) {
+    label.textContent = isDark ? 'Light mode' : 'Dark mode';
+  }
+}
+
 /** Colours and light levels for the 3D scene, taken from the CSS variables. */
 export function readSceneTokens() {
   const style = getComputedStyle(root);
@@ -32,13 +50,11 @@ export function readSceneTokens() {
   };
 }
 
-export function initTheme({ button, icons, label, state, onChange }) {
+export function initTheme({ button, state, onChange }) {
   function paint(theme) {
     const dark = theme === 'dark';
     root.dataset.theme = theme;
-    button.setAttribute('aria-pressed', String(dark));
-    icons.dataset.state = dark ? 'b' : 'a';       // a = moon (go dark), b = sun (go light)
-    label.textContent = 'Dark mode';
+    syncThemeToggle(dark);
     state.textContent = dark ? 'On' : 'Off';
   }
 

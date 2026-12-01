@@ -183,6 +183,66 @@ button { cursor: pointer; }
 .rail__state { margin-left: auto; font-size: var(--text-sm); font-weight: 700; }
 .rail__bottom { margin-top: auto; }
 
+/* Dark mode toggle switch inside .rail__bottom */
+.rail__bottom .rail__item {
+  justify-content: flex-start;
+}
+
+.rail__bottom .rail__state {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--line);
+  color: transparent; /* hides "Off"/"On" text visually while keeping it in DOM if needed */
+  font-size: 0;
+  transition: background-color 220ms var(--ease-smooth-out, ease);
+}
+
+/* Sliding thumb */
+.rail__bottom .rail__state::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transform: translateX(0);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+
+/* Active state: works with aria-pressed="true", data-checked="true", or .is-on */
+.rail__bottom .rail__item[aria-pressed="true"] .rail__state,
+.rail__bottom .rail__item[data-checked="true"] .rail__state,
+.rail__bottom .rail__item.is-on .rail__state,
+.rail__bottom .rail__state[data-state="on"],
+.rail__bottom .rail__state.is-on {
+  background: #a11729;
+}
+
+.rail__bottom .rail__item[aria-pressed="true"] .rail__state::after,
+.rail__bottom .rail__item[data-checked="true"] .rail__state::after,
+.rail__bottom .rail__item.is-on .rail__state::after,
+.rail__bottom .rail__state[data-state="on"]::after,
+.rail__bottom .rail__state.is-on::after {
+  transform: translateX(20px);
+}
+
+/* Tactile press feedback */
+.rail__bottom .rail__item:active .rail__state::after {
+  width: 24px;
+}
+.rail__bottom .rail__item[aria-pressed="true"]:active .rail__state::after,
+.rail__bottom .rail__item.is-on:active .rail__state::after {
+  transform: translateX(16px);
+}
+
+
 .rail__menu {
   display: none;
   align-items: center;
@@ -773,6 +833,7 @@ button { cursor: pointer; }
   .t-stream-w { transition: none !important; filter: none !important; opacity: 1 !important; }
   .welcome, .map-loader, .map-pin__icon, .rail, .progress__fill { transition: none !important; }
   .typing i { opacity: 0.7; }
+  .rail__bottom .rail__state, .rail__bottom .rail__state::after { transition: none !important; }
 }
 
 /* =====================================================================
