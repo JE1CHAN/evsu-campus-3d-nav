@@ -77,7 +77,7 @@
 :root {
   /* type: two families only */
   --font-head: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
 
   --text-sm: 1rem;        /* 16px meta text */
   --text-base: 1.125rem;  /* 18px body (kiosk minimum) */

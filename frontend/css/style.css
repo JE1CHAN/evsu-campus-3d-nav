@@ -5,6 +5,9 @@
    status = icon + text, one gold main action per view.
    ===================================================================== */
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,200..1000;1,200..1000&display=swap');
+
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
@@ -160,7 +163,7 @@ button { cursor: pointer; }
 }
 
 .brand__sub {
-  font-family: 'Inter', var(--font-body), sans-serif;
+  font-family: 'Nunito', var(--font-body), sans-serif;
   font-size: var(--text-sm);
   font-weight: 500;
   line-height: 1.4;
@@ -902,62 +905,155 @@ button { cursor: pointer; }
   inset: 0;
   z-index: 100;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);   /* text on maroon | AGILA on cream */
-  background: var(--secondary);
-  color: var(--on-secondary);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  background: #a11729;
+  color: #ffffff;
   opacity: 1;
-  transition: opacity 700ms var(--ease-in-out);
+  transition: opacity 700ms var(--ease-in-out), transform 700ms var(--ease-in-out);
 }
-.welcome[data-state="leaving"] { opacity: 0; pointer-events: none; }
+
+.welcome[data-state="leaving"] {
+  opacity: 0;
+  transform: scale(1.02); /* subtle zoom-out as it fades into the 3D map */
+  pointer-events: none;
+}
+
 .welcome__inner {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   padding: clamp(32px, 6vw, 120px);
+  /* Radial glow + subtle blueprint grid for depth */
+  background:
+    radial-gradient(circle at 18% 22%, rgb(224 58 80 / 0.35) 0%, transparent 55%),
+    radial-gradient(circle at 85% 90%, rgb(82 8 18 / 0.65) 0%, transparent 60%),
+    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    #a11729;
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+  box-shadow: 12px 0 36px rgb(0 0 0 / 0.22); /* casts depth onto the cream side */
+  z-index: 2;
 }
+
 .welcome__art {
+  position: relative;
   display: grid;
   place-items: center;
   padding: var(--s8);
-  background: var(--on-secondary);      /* cream in both themes: the eagle needs a light ground */
   min-height: 0;
+  overflow: hidden;
+  /* Soft warm spotlight behind AGILA */
+  background:
+    radial-gradient(circle at 50% 48%, #ffffff 0%, #faf6f0 52%, #efe7dc 100%);
 }
+
+/* Soft circular halo behind AGILA */
+.welcome__art::before {
+  content: "";
+  position: absolute;
+  width: min(68%, 440px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(161 23 41 / 0.08) 0%, transparent 70%);
+  pointer-events: none;
+}
+
 .welcome__mascot {
+  position: relative;
+  z-index: 1;
   width: min(100%, 72dvh);
   height: auto;
   max-height: 100%;
   object-fit: contain;
+  filter: drop-shadow(0 18px 28px rgb(28 25 23 / 0.16));
+  animation: mascot-float 4.5s ease-in-out infinite;
 }
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
 .welcome__title {
+  font-family: var(--font-head), sans-serif;
   font-size: var(--text-welcome);
   font-weight: 800;
-  line-height: 1.08;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
   color: var(--on-secondary);
-  max-width: 20ch;
+  max-width: 18ch;
+  text-shadow: 0 2px 16px rgb(0 0 0 / 0.18);
 }
+
 .welcome__rule {
   display: block;
-  width: 96px; height: 4px;
+  width: 96px;
+  height: 4px;
   margin: var(--s8) 0;
-  background: var(--accent);            /* the single gold detail on this screen */
+  border-radius: 999px;
+  background: var(--accent, #e0a11b);
+  box-shadow: 0 0 14px rgb(224 161 27 / 0.55);
   transform: scaleX(0);
   transform-origin: left center;
   transition: transform 700ms var(--ease-smooth-out) 450ms;
 }
-.welcome.is-shown .welcome__rule { transform: scaleX(1); }
-.welcome__lead { font-size: clamp(1.25rem, 0.75rem + 1.6vw, 2rem); font-weight: 500; max-width: 28ch; }
-.welcome__start {
-  margin-top: var(--s12);
-  padding: var(--s3) 0;
-  min-height: var(--tap);
-  border: 0;
-  background: transparent;
-  color: var(--on-secondary);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  opacity: 0.92;
+
+.welcome.is-shown .welcome__rule {
+  transform: scaleX(1);
 }
+
+.welcome__lead {
+  font-family: 'Nunito', var(--font-body), sans-serif;
+  font-size: clamp(1.15rem, 0.75rem + 1.4vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 0.9);
+  max-width: 30ch;
+}
+
+.welcome__start {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s12);
+  padding: 14px 28px;
+  min-height: 52px;
+  border: 1px solid rgb(255 255 255 / 0.32);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-family: 'Nunito', var(--font-body), sans-serif;
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+  animation: start-pulse 2.8s ease-in-out infinite;
+}
+
+.welcome__start::after {
+  content: "→";
+  font-size: 1.15em;
+  color: var(--accent, #e0a11b);
+}
+
+.welcome__start:hover {
+  background: rgb(255 255 255 / 0.2);
+  border-color: rgb(255 255 255 / 0.55);
+}
+
+.welcome__start:active {
+  transform: scale(0.97);
+}
+
+@keyframes start-pulse {
+  0%, 100% { box-shadow: 0 8px 24px rgb(0 0 0 / 0.18), 0 0 0 0 rgb(224 161 27 / 0.35); }
+  50% { box-shadow: 0 8px 24px rgb(0 0 0 / 0.18), 0 0 0 8px rgb(224 161 27 / 0); }
+}
+
 @media (max-width: 800px), (orientation: portrait) {   /* phone and portrait kiosks: text on top, AGILA below */
   .welcome { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 40dvh); }
   .welcome__inner { padding: var(--s8) clamp(24px, 6vw, 64px); }
