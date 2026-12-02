@@ -10,6 +10,7 @@
  */
 import { icon } from './icons.js';
 import { config } from './config.js';
+import { renderBuildingDirectorySections } from './building-panel-sections.js';
 
 const TITLES = {
   buildings: 'Buildings',
@@ -183,23 +184,14 @@ export function createInfoPanel({
       ? el('p', 'building__lede', building.description)
       : el('p', 'building__lede building__lede--empty', 'No description yet.');
 
-    const nodes = [lede, el('h3', 'section-title', 'Rooms')];
-    if (building.rooms.length) {
-      const specs = el('dl', 'specs');
-      for (const room of building.rooms) {
-        const row = el('div');
-        const dd = el('dd', undefined, room.purpose ?? 'Purpose not listed');
-        for (const person of room.faculty) {
-          const schedule = person.schedule ? ` (${person.schedule})` : '';
-          dd.append(el('span', 'specs__meta', `${person.name}, ${person.department}${schedule}`));
-        }
-        row.append(el('dt', undefined, `Room ${room.room_number}`), dd);
-        specs.append(row);
-      }
-      nodes.push(specs);
-    } else {
-      nodes.push(el('p', 'note', 'No rooms listed yet.'));
-    }
+    const directoryContainer = el('div', 'building__directory');
+    const fallbackRooms = (building.rooms ?? []).map((room) => ({
+      floor: '',
+      name: room.purpose
+        ? `Room ${room.room_number} — ${room.purpose}`
+        : `Room ${room.room_number}`,
+    }));
+    renderBuildingDirectorySections(directoryContainer, building.name, fallbackRooms);
 
     const actions = el('div', 'building__actions');
     const ask = buttonWithIcon('btn btn--solid', 'message-circle', 'Ask AGILA about this building');
@@ -211,9 +203,8 @@ export function createInfoPanel({
     actions.style.alignItems = 'flex-start';
     actions.style.gap = 'var(--s3)';
     actions.append(ask, back);
-    nodes.push(actions);
 
-    show(building.name, ...nodes);
+    show(building.name, lede, directoryContainer, actions);
   }
 
   async function selectBuilding(objectName) {

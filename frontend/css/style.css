@@ -1167,3 +1167,264 @@ button { cursor: pointer; }
 @media (max-width: 640px) {
   html[data-chat-open="true"] .map-controls { visibility: hidden; }
 }
+
+
+
+
+
+/* =====================================================================
+   Building Detail Panel: Separated Offices, Rooms & Faculty/Staff
+   ===================================================================== */
+.bp-dir-section {
+  margin-top: 22px;
+}
+
+.bp-dir-section--divided {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle, rgba(24, 24, 27, 0.1));
+}
+
+.bp-dir-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.bp-dir-heading {
+  margin: 0 0 8px;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--brand-primary, #7c1820);
+}
+
+.bp-dir-head .bp-dir-heading {
+  margin-bottom: 0;
+}
+
+.bp-dir-hint {
+  font-size: 0.76rem;
+  color: var(--text-secondary, #71717a);
+}
+
+.bp-empty-note {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary, #6b7280);
+}
+
+/* Offices — hairline separators only, zero boxes */
+.bp-office-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bp-office-row {
+  border-bottom: 1px solid var(--border-subtle, rgba(24, 24, 27, 0.08));
+}
+
+.bp-office-row:last-child {
+  border-bottom: 0;
+}
+
+.bp-office-trigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 4px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  border-radius: 6px;
+  transition: background var(--duration-quick, 150ms) var(--ease-out, ease-out);
+}
+
+.bp-office-trigger:hover {
+  background: rgba(124, 24, 32, 0.04);
+}
+
+.bp-office-trigger:focus-visible {
+  outline: 2px solid var(--brand-primary, #7c1820);
+  outline-offset: -2px;
+}
+
+.bp-office-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bp-office-name {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary, #18181b);
+}
+
+.bp-office-meta {
+  font-size: 0.76rem;
+  color: var(--text-secondary, #71717a);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-office-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-primary, #7c1820);
+}
+
+.bp-office-cta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Expanded Staff Drawer (padding lives strictly inside .t-acc-panel-inner) */
+.bp-office-staff-inner {
+  margin: 2px 0 14px 6px;
+  padding: 6px 0 4px 14px;
+  border-left: 2px solid color-mix(in srgb, var(--brand-primary, #7c1820) 24%, transparent);
+}
+
+.bp-faculty-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bp-faculty-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bp-faculty-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 24, 27, 0.055);
+  color: var(--text-secondary, #71717a);
+  overflow: hidden;
+}
+
+.bp-faculty-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bp-faculty-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bp-faculty-name {
+  font-family: "Public Sans", system-ui, sans-serif;
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  color: var(--brand-primary, #7c1820);
+  margin-bottom: 2px;
+}
+
+.bp-faculty-line {
+  font-size: 0.81rem;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--text-primary, #18181b);
+}
+
+.bp-faculty-email {
+  color: var(--text-secondary, #52525b);
+  word-break: break-word;
+}
+
+.bp-show-more-btn {
+  margin-top: 10px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary, #7c1820);
+  font: 600 0.8rem/1.2 "Public Sans", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.bp-show-more-btn:hover {
+  text-decoration: underline;
+}
+
+/* Rooms — clean typographic list, no boxes or extra rules */
+.bp-room-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bp-room-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+  font-size: 0.9rem;
+}
+
+.bp-room-name {
+  color: var(--text-primary, #18181b);
+  font-weight: 500;
+}
+
+.bp-room-floor {
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  color: var(--text-secondary, #71717a);
+}
+
+/* Dark theme adjustments */
+html[data-theme="dark"] .bp-dir-section--divided,
+html[data-theme="dark"] .bp-office-row {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+html[data-theme="dark"] .bp-office-trigger:hover {
+  background: rgba(224, 90, 99, 0.08);
+}
+html[data-theme="dark"] .bp-dir-heading,
+html[data-theme="dark"] .bp-office-action,
+html[data-theme="dark"] .bp-faculty-name,
+html[data-theme="dark"] .bp-show-more-btn {
+  color: #e05a63;
+}
+html[data-theme="dark"] .bp-office-name,
+html[data-theme="dark"] .bp-room-name,
+html[data-theme="dark"] .bp-faculty-line {
+  color: #f4f4f5;
+}
+html[data-theme="dark"] .bp-faculty-avatar {
+  background: rgba(255, 255, 255, 0.08);
+  color: #a1a1aa;
+}
