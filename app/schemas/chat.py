@@ -29,7 +29,7 @@ class SourceRef(BaseModel):
     """A database record that was given to Gemini as context.
     The frontend can use this to highlight the building on the 3D map."""
 
-    type: Literal["building", "room", "faculty"]
+    type: Literal["building", "room", "faculty", "office", "service", "guide"]
     id: int
     label: str
 

@@ -115,3 +115,62 @@ CREATE TABLE IF NOT EXISTS events (
     FOREIGN KEY (building_id) REFERENCES buildings (id)
     ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 7. offices
+--    Student-facing office directory with Manila-local opening hours.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS offices (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  slug           VARCHAR(64)  NOT NULL,
+  name           VARCHAR(160) NOT NULL,
+  category       VARCHAR(32)  NOT NULL DEFAULT 'student_services',
+  what_it_does   TEXT         NOT NULL,
+  hours_label    VARCHAR(120) NOT NULL,
+  open_hour      TINYINT UNSIGNED NOT NULL DEFAULT 8,
+  close_hour     TINYINT UNSIGNED NOT NULL DEFAULT 17,
+  open_days      VARCHAR(32)  NOT NULL DEFAULT '1,2,3,4,5',
+  room_or_floor  VARCHAR(120) NOT NULL,
+  building_id    INT UNSIGNED NULL,
+  sort_order     INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_offices_slug (slug),
+  KEY idx_offices_category (category),
+  CONSTRAINT fk_offices_building
+    FOREIGN KEY (building_id) REFERENCES buildings (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 8. office_services
+--    Services and their requirements belong to an office.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS office_services (
+  id                 INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  office_id          INT UNSIGNED NOT NULL,
+  title              VARCHAR(160) NOT NULL,
+  description        TEXT         NULL,
+  requirements_json  TEXT         NOT NULL DEFAULT ('[]'),
+  processing_time    VARCHAR(80)  NULL,
+  fee_note           VARCHAR(120) NULL,
+  sort_order         INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_office_services_office (office_id),
+  CONSTRAINT fk_office_services_office
+    FOREIGN KEY (office_id) REFERENCES offices (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 9. service_guides
+--    Ordered multi-office procedures (e.g. clearance walkthroughs).
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS service_guides (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  slug           VARCHAR(64)  NOT NULL,
+  question_title VARCHAR(200) NOT NULL,
+  summary        TEXT         NOT NULL,
+  steps_json     TEXT         NOT NULL DEFAULT ('[]'),
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_service_guides_slug (slug)
+) ENGINE=InnoDB;

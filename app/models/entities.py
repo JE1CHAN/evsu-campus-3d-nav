@@ -28,6 +28,7 @@ class Building(Base):
         order_by="Room.room_number",
     )
     events: Mapped[list["CampusEvent"]] = relationship(back_populates="building")
+    offices: Mapped[list["CampusOffice"]] = relationship(back_populates="building")
 
 
 class CampusEvent(Base):
@@ -52,6 +53,61 @@ class CampusEvent(Base):
     )
 
     building: Mapped[Building | None] = relationship(back_populates="events")
+
+
+class CampusOffice(Base):
+    __tablename__ = "offices"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    slug: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="student_services", index=True
+    )
+    what_it_does: Mapped[str] = mapped_column(Text, nullable=False)
+    hours_label: Mapped[str] = mapped_column(String(120), nullable=False)
+    open_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
+    close_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=17)
+    open_days: Mapped[str] = mapped_column(String(32), nullable=False, default="1,2,3,4,5")
+    room_or_floor: Mapped[str] = mapped_column(String(120), nullable=False)
+    building_id: Mapped[int | None] = mapped_column(
+        ForeignKey("buildings.id", ondelete="SET NULL")
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    building: Mapped[Building | None] = relationship(back_populates="offices")
+    services: Mapped[list["OfficeService"]] = relationship(
+        back_populates="office",
+        order_by="OfficeService.sort_order",
+        cascade="all, delete-orphan",
+    )
+
+
+class OfficeService(Base):
+    __tablename__ = "office_services"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    office_id: Mapped[int] = mapped_column(
+        ForeignKey("offices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    requirements_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    processing_time: Mapped[str | None] = mapped_column(String(80))
+    fee_note: Mapped[str | None] = mapped_column(String(120))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    office: Mapped[CampusOffice] = relationship(back_populates="services")
+
+
+class ServiceGuide(Base):
+    __tablename__ = "service_guides"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    slug: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    question_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    steps_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
 
 
 class Room(Base):

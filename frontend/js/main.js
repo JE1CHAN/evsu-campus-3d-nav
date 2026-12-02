@@ -17,6 +17,7 @@ import { createMapLoader } from './map-loader.js';
 import { createInfoPanel } from './building-panel.js';
 import { createChat } from './chat.js';
 import { initEventsBulletin } from './events-bulletin.js';
+import { initServicesDirectory } from './services-directory.js';
 import { sendMessage } from './chat-service.js';
 import { startIdleWatcher } from './idle-reset.js';
 import { lockKiosk } from './kiosk.js';
@@ -30,7 +31,9 @@ let viewer = null;          // the map, once it has loaded
 let mapLoaded = false;
 let introPending = true;    // play the camera intro the next time the welcome closes
 let greetTimer = null;
+let chat = null;
 let eventsBulletin = null;
+let servicesDirectory = null;
 
 // --- parts ---------------------------------------------------------------------------------
 const theme = initTheme({
@@ -41,20 +44,29 @@ const theme = initTheme({
 const nav = createSideNav({
   rail: $('#rail'), menuButton: $('#rail-menu'),
   onSelect(section) {
+    clearTimeout(greetTimer);
     if (section === 'events') {
       if (eventsBulletin?.isOpen()) eventsBulletin.close({ restoreFocus: false });
       else eventsBulletin?.open();
       return;
     }
 
+    if (section === 'services') {
+      if (servicesDirectory?.isOpen()) servicesDirectory.close();
+      else servicesDirectory?.open();
+      return;
+    }
+
     if (section === 'map') {
       eventsBulletin?.close({ restoreFocus: false });
+      servicesDirectory?.close();
       panel.close();
       viewer?.clearSelection();
       viewer?.resetView();
       nav.setActive('map');
     } else {
       eventsBulletin?.close({ restoreFocus: false });
+      servicesDirectory?.close();
       panel.open(section);
     }
   },
@@ -64,7 +76,12 @@ const panel = createInfoPanel({
   panel: $('#info-panel'), titleEl: $('#panel-title'), bodyEl: $('#panel-body'), closeButton: $('#panel-close'),
   apiBase: config.apiBase, groups: config.groups,
   onOpenChange: (open) => {
-    if (open) eventsBulletin?.close({ restoreFocus: false });
+    if (open) {
+      clearTimeout(greetTimer);
+      eventsBulletin?.close({ restoreFocus: false });
+      servicesDirectory?.close();
+      chat?.close();
+    }
     updateInset();
     if (!open) nav.setActive('map');
   },
@@ -76,7 +93,7 @@ const panel = createInfoPanel({
   },
 });
 
-const chat = createChat({
+chat = createChat({
   toggle: $('#chat-toggle'), toggleIcons: $('#chat-icons'), toggleLabel: $('#chat-toggle-label'),
   panel: $('#chat-panel'), closeButton: $('#chat-close'), log: $('#chat-log'),
   form: $('#chat-form'), input: $('#chat-input'), sendButton: $('#chat-send'),
@@ -87,9 +104,14 @@ const chat = createChat({
     panel.selectBuilding(target.object_name);
   },
   onOpenChange: (open) => {
-    if (open) eventsBulletin?.close({ restoreFocus: false });
+    if (open) {
+      clearTimeout(greetTimer);
+      eventsBulletin?.close({ restoreFocus: false });
+      servicesDirectory?.close();
+    }
     document.documentElement.dataset.chatOpen = String(open);
   },
+  onOpenServicesGuide: () => servicesDirectory?.openClearanceGuide(),
 });
 
 eventsBulletin = initEventsBulletin({
@@ -111,8 +133,10 @@ eventsBulletin = initEventsBulletin({
   onOpenChange(open) {
     document.documentElement.dataset.eventsOpen = String(open);
     if (open) {
+      clearTimeout(greetTimer);
       panel.close();
       chat.close();
+      servicesDirectory?.close();
       nav.setActive('events');
     } else {
       nav.setActive('map');
@@ -125,6 +149,35 @@ eventsBulletin = initEventsBulletin({
       $('#campus-canvas').focus({ preventScroll: true });
     }
     return focused;
+  },
+});
+
+servicesDirectory = initServicesDirectory({
+  apiBase: config.apiBase,
+  onOpenChange(open) {
+    document.documentElement.dataset.servicesOpen = String(open);
+    if (open) {
+      clearTimeout(greetTimer);
+      panel.close();
+      eventsBulletin?.close({ restoreFocus: false });
+      chat.close();
+      nav.setActive('services');
+    } else {
+      nav.setActive('map');
+    }
+    updateInset();
+  },
+  onShowOnMap({ meshName }) {
+    const focused = viewer?.focusBuilding(meshName) ?? false;
+    if (focused) {
+      nav.setActive('map');
+      $('#campus-canvas').focus({ preventScroll: true });
+    }
+    return focused;
+  },
+  onAskAgila(prompt) {
+    chat.open();
+    chat.send(prompt);
   },
 });
 
@@ -207,6 +260,8 @@ function resetKiosk() {
   clearTimeout(greetTimer);
   panel.close();
   eventsBulletin?.close({ restoreFocus: false });
+  servicesDirectory?.close();
+  servicesDirectory?.resetChecklists();
   chat.reset();
   theme.reset();
   nav.collapse();
@@ -223,6 +278,7 @@ document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea');
   if (event.key === 'Escape') {
     if (chat.isOpen()) chat.close();
+    else if (servicesDirectory?.handleEscape()) return;
     else if (eventsBulletin?.isOpen()) eventsBulletin.close({ restoreFocus: true });
     else if (panel.isOpen()) panel.close();
   } else if (event.key === '/' && !typing && !welcome.isVisible()) {

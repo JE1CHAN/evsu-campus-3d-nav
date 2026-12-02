@@ -1,5 +1,5 @@
 /**
- * Info panel: the four lists (Buildings, Offices & Services, Facilities, Help) and the
+ * Info panel: the four lists (Buildings, Offices, Facilities, Help) and the
  * building detail view.
  *
  * selectBuilding(objectName) -> GET /api/buildings/by-object/<name> -> detail view
@@ -13,7 +13,7 @@ import { config } from './config.js';
 
 const TITLES = {
   buildings: 'Buildings',
-  offices: 'Offices & Services',
+  offices: 'Offices',
   facilities: 'Facilities',
   help: 'Help',
 };

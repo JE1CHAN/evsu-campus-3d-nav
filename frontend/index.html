@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/transitions.css">
   <link rel="stylesheet" href="css/events-bulletin.css">
+  <link rel="stylesheet" href="css/services-directory.css">
 
   <!-- three.js is vendored locally (no CDN), so the kiosk works offline. -->
   <script type="importmap">
@@ -56,7 +57,7 @@
       </button></li>
       <li><button class="rail__item" type="button" data-section="offices">
         <span data-icon="concierge-bell" data-icon-size="28"></span>
-        <span class="rail__label rail__label--hideable">Offices &amp; Services</span>
+        <span class="rail__label rail__label--hideable">Offices</span>
       </button></li>
       <li><button class="rail__item" type="button" data-section="facilities">
         <span data-icon="library" data-icon-size="28"></span>
@@ -69,6 +70,11 @@
         <span class="t-badge" id="events-nav-badge" data-open="false" aria-hidden="true">
           <span class="t-badge-dot" id="events-nav-badge-count">0</span>
         </span>
+      </button></li>
+      <li><button class="rail__item rail__item--services" id="nav-services-btn" type="button"
+                  data-section="services" aria-controls="services-panel" aria-expanded="false">
+        <span data-icon="clipboard-list" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Services</span>
       </button></li>
       <li><button class="rail__item" type="button" data-section="help">
         <span data-icon="circle-help" data-icon-size="28"></span>
@@ -207,6 +213,118 @@
       </div>
       <div class="t-skel-content bulletin-scroll" id="bulletin-list"
            role="tabpanel" aria-labelledby="bulletin-tab-all" aria-live="polite" tabindex="0"></div>
+    </div>
+  </aside>
+
+  <aside id="services-panel" class="services-panel t-panel-slide" data-open="false"
+         role="region" aria-label="Campus Services and Requirements"
+         aria-labelledby="services-title" aria-hidden="true" inert>
+    <header class="services-header">
+      <div class="services-header-text t-stagger" id="services-header-text">
+        <h2 class="services-title t-stagger-line t-stagger-line--1" id="services-title">
+          Services &amp; Requirements
+        </h2>
+        <p class="services-subtitle t-stagger-line t-stagger-line--2">
+          Office hours, checklists, and building locations.
+        </p>
+      </div>
+      <button type="button" class="bulletin-close-btn" id="services-close-btn"
+              aria-label="Close services directory">
+        <span data-icon="x" data-icon-size="24"></span>
+      </button>
+    </header>
+
+    <div class="services-pages t-page-slide" id="services-page-slide" data-page="1">
+      <section class="services-page t-page" data-page-id="1"
+               aria-label="Office Directory" aria-hidden="false">
+        <div class="services-toolbar">
+          <div class="services-search t-clear" id="services-search-wrap">
+            <label class="sr-only" for="services-search-input">
+              Search offices, services, requirements, or clearance
+            </label>
+            <span class="services-search-icon" data-icon="search" data-icon-size="18"></span>
+            <input id="services-search-input" type="text" inputmode="search"
+                   autocomplete="off" aria-label="Search offices, services, or requirements">
+            <div class="t-clear-mirror" aria-hidden="true"></div>
+            <div class="t-clear-placeholder" aria-hidden="true">
+              Search offices, TOR, clearance…
+            </div>
+            <div class="t-clear-glow" aria-hidden="true"></div>
+            <button type="button" class="t-clear-btn" aria-label="Clear search">
+              <span data-icon="x" data-icon-size="18"></span>
+            </button>
+          </div>
+
+          <button type="button" class="clearance-callout t-learn" id="open-clearance-guide-btn">
+            <span class="clearance-callout-copy">
+              <span class="clearance-callout-title">How do I get a clearance?</span>
+              <span class="clearance-callout-meta" id="clearance-callout-meta">
+                Follow the offices in order, with documents and map stops.
+              </span>
+            </span>
+            <span class="clearance-callout-cta">
+              View steps
+              <span class="t-learn-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path class="t-learn-arm t-learn-arm-top" d="M6 4L10 8" />
+                  <path class="t-learn-arm t-learn-arm-bot" d="M10 8L6 12" />
+                </svg>
+              </span>
+            </span>
+          </button>
+
+          <div class="services-tabs-row">
+            <div class="t-tabs" id="services-tabs" role="tablist"
+                 aria-label="Filter offices by category">
+              <span class="t-tabs-pill" aria-hidden="true"></span>
+              <button type="button" class="t-tab" id="services-tab-all" role="tab" data-category="all"
+                      aria-selected="true" aria-controls="services-list" tabindex="0">All</button>
+              <button type="button" class="t-tab" id="services-tab-records" role="tab" data-category="records"
+                      aria-selected="false" aria-controls="services-list" tabindex="-1">Records</button>
+              <button type="button" class="t-tab" id="services-tab-student-services" role="tab" data-category="student_services"
+                      aria-selected="false" aria-controls="services-list" tabindex="-1">Student Services</button>
+              <button type="button" class="t-tab" id="services-tab-finance" role="tab" data-category="finance"
+                      aria-selected="false" aria-controls="services-list" tabindex="-1">Finance</button>
+              <button type="button" class="t-tab" id="services-tab-academics" role="tab" data-category="academics"
+                      aria-selected="false" aria-controls="services-list" tabindex="-1">Academics</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="services-body t-skel" id="services-skel" data-state="loading">
+          <div class="t-skel-skeleton is-pulsing services-skeleton" aria-hidden="true">
+            <div class="services-skeleton-card">
+              <span class="skel-line skel-line--title"></span>
+              <span class="skel-line skel-line--meta"></span>
+              <span class="skel-line skel-line--short"></span>
+            </div>
+            <div class="services-skeleton-card">
+              <span class="skel-line skel-line--title"></span>
+              <span class="skel-line skel-line--meta"></span>
+              <span class="skel-line skel-line--short"></span>
+            </div>
+          </div>
+          <div class="t-skel-content services-scroll" id="services-list"
+               role="tabpanel" aria-labelledby="services-tab-all" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="services-page t-page" data-page-id="2"
+               aria-label="Clearance Walkthrough Guide" aria-hidden="true" inert>
+        <div class="guide-topbar">
+          <button type="button" class="guide-back-btn" id="guide-back-btn">
+            <span data-icon="chevron-left" data-icon-size="18"></span>
+            All offices
+          </button>
+          <span class="guide-progress" id="guide-progress" aria-live="polite">
+            0 items checked
+          </span>
+        </div>
+        <div class="services-scroll guide-scroll" id="guide-scroll" tabindex="0">
+          <div class="guide-content" id="guide-content"></div>
+        </div>
+      </section>
     </div>
   </aside>
 </div>

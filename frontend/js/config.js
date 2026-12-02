@@ -43,10 +43,11 @@ export const config = {
     'Where is the canteen?',
     'Find the IT Building',
     'Where is the gym?',
+    'How do I get a clearance?',
   ],
 
   /**
-   * "Offices & Services" and "Facilities" lists.
+   * Map shortcuts for "Offices" and "Facilities".
    * Each entry is the 3D object name of a building (same as buildings.spline_object_name in MySQL).
    * TODO(team): edit these lists when the real campus data is ready. A name that is not in the
    * database is skipped, so a typo here never breaks the page.

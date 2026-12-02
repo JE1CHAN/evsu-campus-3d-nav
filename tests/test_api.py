@@ -13,7 +13,18 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models.entities import Base, Building, CampusEvent, Faculty, Room, SearchLog, TrendingFAQ
+from app.models.entities import (
+    Base,
+    Building,
+    CampusEvent,
+    CampusOffice,
+    Faculty,
+    OfficeService,
+    Room,
+    SearchLog,
+    ServiceGuide,
+    TrendingFAQ,
+)
 from app.config import Settings
 from app.routers import chat as chat_router
 from app.services import events_provider
@@ -34,9 +45,42 @@ def client(monkeypatch):
                       description="Computer laboratories and IT offices.")
         lab = Room(building=it, room_number="101", purpose="Computer Laboratory 1")
         office = Room(building=it, room_number="201", purpose="IT Faculty Room")
+        registrar = CampusOffice(
+            slug="registrar",
+            name="Office of the Campus Registrar",
+            category="records",
+            what_it_does="Handles enrollment records and student transcripts.",
+            hours_label="Mon-Fri 8:00 AM-5:00 PM",
+            open_hour=8,
+            close_hour=17,
+            open_days="1,2,3,4,5",
+            room_or_floor="Ground Floor, Window 1",
+            building=it,
+            sort_order=1,
+            services=[
+                OfficeService(
+                    title="Transcript of Records (TOR)",
+                    description="Request an official transcript.",
+                    requirements_json='["Student ID", "Request form"]',
+                    processing_time="3-5 working days",
+                    fee_note="Paid at Cashier",
+                    sort_order=1,
+                )
+            ],
+        )
         db.add_all([it, lab, office,
                     Faculty(name="Prof. Sample One", department="Information Technology",
                             room=office, schedule="Mon/Wed 9-11"),
+                    registrar,
+                    ServiceGuide(
+                        slug="clearance",
+                        question_title="How do I get a clearance?",
+                        summary="Complete clearance in one stop.",
+                        steps_json=(
+                            '[{"step":1,"office_slug":"registrar","title":"Submit the form",'
+                            '"action":"Submit your signed form.","bring":["Student ID"]}]'
+                        ),
+                    ),
                     CampusEvent(
                         title="Orientation",
                         category="event",
@@ -93,6 +137,20 @@ def test_chat_returns_answer_sources_and_logs_query(client):
         assert db.scalars(select(SearchLog.user_query)).all() == ["Where is the computer laboratory?"]
 
 
+def test_chat_rag_includes_office_services_and_guide_context(client):
+    client.provider["value"] = "gemini"
+    response = client.post("/api/chat", json={"question": "How do I get a clearance?"})
+    assert response.status_code == 200
+    assert "[CAMPUS OFFICE] Office of the Campus Registrar" in client.captured["prompt"]
+    assert "[OFFICE SERVICE] Office of the Campus Registrar — Transcript of Records (TOR)" in client.captured["prompt"]
+    assert "[SERVICE GUIDE] How do I get a clearance?" in client.captured["prompt"]
+    assert {source["type"] for source in response.json()["sources"]} >= {
+        "office",
+        "service",
+        "guide",
+    }
+
+
 def test_chat_rejects_invalid_payload(client):
     assert client.post("/api/chat", json={"question": " "}).status_code == 422
     assert client.post("/api/chat", json={"question": "x" * 501}).status_code == 422
@@ -116,6 +174,37 @@ def test_unknown_building_returns_404(client):
 def test_trending_faqs(client):
     body = client.get("/api/faqs/trending").json()
     assert body[0]["clustered_topic"] == "where is the registrar"
+
+
+def test_services_directory_serializes_offices_guides_and_building_mesh(client):
+    response = client.get("/api/services")
+    assert response.status_code == 200
+    body = response.json()
+    registrar = body["offices"][0]
+    assert registrar["slug"] == "registrar"
+    assert registrar["open_days"] == [1, 2, 3, 4, 5]
+    assert registrar["building_name"] == "IT Building"
+    assert registrar["building_mesh_name"] == "building_it"
+    assert registrar["services"][0]["requirements"] == ["Student ID", "Request form"]
+    assert body["guides"][0]["steps"][0]["office_name"] == "Office of the Campus Registrar"
+    assert body["guides"][0]["steps"][0]["building_mesh_name"] == "building_it"
+
+
+def test_services_directory_filters_and_reports_missing_guides(client):
+    response = client.get("/api/services?category=records&q=transcript")
+    assert response.status_code == 200
+    assert [office["slug"] for office in response.json()["offices"]] == ["registrar"]
+    assert client.get("/api/services/guides/missing").status_code == 404
+
+
+def test_services_directory_rejects_malformed_persisted_json(client):
+    with TestSession() as db:
+        guide = db.scalar(select(ServiceGuide).where(ServiceGuide.slug == "clearance"))
+        guide.steps_json = "not-json"
+        db.commit()
+    response = client.get("/api/services")
+    assert response.status_code == 500
+    assert "Stored campus services data is invalid" in response.json()["detail"]
 
 
 def test_events_feed_returns_local_entries_and_filters_by_category(client):
@@ -253,10 +342,19 @@ def test_mock_answers_a_room_question_from_the_database(client):
 
 
 def test_mock_fallback_has_no_sources_and_no_map_target(client):
-    body = client.post("/api/chat", json={"question": "Where is the registrar?"}).json()
+    body = client.post("/api/chat", json={"question": "Where is the observatory?"}).json()
     assert body["sources"] == []
     assert body["show_on_map"] is None
     assert "not sure" in body["answer"].lower()
+
+
+def test_mock_answers_office_and_clearance_guide_questions(client):
+    office = client.post("/api/chat", json={"question": "Where is the registrar?"}).json()
+    assert "Office of the Campus Registrar" in office["answer"]
+    assert office["show_on_map"]["object_name"] == "building_it"
+
+    guide = client.post("/api/chat", json={"question": "How do I get a clearance?"}).json()
+    assert "Complete clearance in one stop" in guide["answer"]
 
 
 def test_mock_uses_the_selected_building_for_this_building_questions(client):

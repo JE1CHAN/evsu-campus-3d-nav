@@ -15,6 +15,7 @@ mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rer
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
+mysql -u root -p evsu_navigator < database/seed_services.sql # office directory and clearance guide
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
@@ -42,6 +43,8 @@ cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
 cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
 # Seed events after choosing the building data they should link to.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_events.sql"  # tentative offline bulletin sample
+# Seed offices and services after buildings; confirm hours and procedures before kiosk use.
+cmd /c "mysql -u root -p evsu_navigator < database\seed_services.sql"
 
 Copy-Item .env.example .env  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload
@@ -60,15 +63,17 @@ evsu-campus-navigator/
 │   ├── config.py            # Settings from .env (pydantic-settings)
 │   ├── database.py          # SQLAlchemy engine + get_db() dependency
 │   ├── models/
-│   │   └── entities.py      # SQLAlchemy tables  (how data is STORED)
+│   │   └── entities.py      # SQLAlchemy tables (buildings, events, services, etc.)
 │   ├── schemas/
 │   │   ├── chat.py          # Pydantic: ChatRequest / ChatResponse
 │   │   ├── campus.py        # Pydantic: building / room / faculty / FAQ responses
-│   │   └── events.py        # Pydantic: bulletin feed responses
+│   │   ├── events.py        # Pydantic: bulletin feed responses
+│   │   └── services.py      # Pydantic: office directory and guide responses
 │   ├── routers/             # HTTP layer only — thin, no business logic
 │   │   ├── chat.py          # POST /api/chat           (RAG endpoint)
 │   │   ├── buildings.py     # GET  /api/buildings...   (3D map data)
 │   │   ├── events.py        # GET  /api/events         (local / SASO bulletin)
+│   │   ├── services.py      # GET  /api/services       (offices and guides)
 │   │   └── faqs.py          # GET  /api/faqs/trending
 │   ├── services/            # Business logic, reusable and testable
 │   │   ├── retrieval.py     # R: query MySQL for relevant records
@@ -79,20 +84,23 @@ evsu-campus-navigator/
 ├── database/
 │   ├── schema.sql           # CREATE TABLE statements
 │   ├── seed.sql             # sample data
-│   └── seed_events.sql      # tentative offline bulletin sample
+│   ├── seed_events.sql      # tentative offline bulletin sample
+│   └── seed_services.sql    # office directory, service requirements, and clearance guide
 ├── frontend/
 │   ├── index.html           # import map -> local three.js (no CDN needed)
 │   ├── css/
 │   │   ├── style.css
 │   │   ├── transitions.css
-│   │   └── events-bulletin.css
+│   │   ├── events-bulletin.css
+│   │   └── services-directory.css
 │   ├── models/campus.glb    # the 3D campus (PLACEHOLDER boxes until you export the real one)
 │   ├── vendor/              # three.js + loaders + Draco decoder, copied in (works offline)
 │   └── js/
 │       ├── main.js          # entry point: building list first, then loads the 3D viewer
 │       ├── campus-viewer.js # three.js: load .glb, orbit, click a building -> name
-│       ├── building-panel.js# fetch() building data -> side panel (shared by 3D + menu)
+│       ├── building-panel.js# building details and map-linked office shortcuts
 │       ├── events-bulletin.js # SASO bulletin, filters, and map focus
+│       ├── services-directory.js # searchable offices, checklists, and clearance guide
 │       └── chat.js          # chat widget + trending FAQ buttons
 ├── tools/inspect_glb.py     # checks size, triangles, building names, DB match of a .glb
 ├── docs/UNITY_TO_WEB_GUIDE.md  # Unity -> Blender -> campus.glb, step by step
@@ -112,6 +120,8 @@ evsu-campus-navigator/
 | GET | `/api/buildings/by-object/{object_name}` | Building + rooms + faculty, looked up by 3D object name |
 | GET | `/api/buildings/{id}` | Same, by database id |
 | GET | `/api/events?category=event` | Bulletin feed; optional `event` or `announcement` filter |
+| GET | `/api/services` | Office directory and guides; optional `category` and `q` filters |
+| GET | `/api/services/guides/{slug}` | One ordered multi-office service guide |
 | GET | `/api/faqs/trending?limit=5` | Output of the ML job |
 | GET | `/api/health` | Liveness check |
 
@@ -138,6 +148,7 @@ The building buttons under the map call the same code path, so they work even wi
 - **Model size.** Keep `campus.glb` under ~15 MB (the inspector warns you). Slow loading was the problem with the Unity build.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
+- Chat retrieval also includes matching office services and service-guide steps from the campus directory.
 - Chat endpoint has no rate limiting or auth. Add both before exposing it publicly (an open endpoint can burn your Gemini quota).
 
 ## Suggested 8-week plan

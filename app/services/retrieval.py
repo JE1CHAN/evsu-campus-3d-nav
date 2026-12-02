@@ -9,9 +9,15 @@ import re
 from dataclasses import dataclass, field
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, contains_eager
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
-from app.models.entities import Building, Faculty, Room
+from app.models.entities import (
+    Building,
+    CampusOffice,
+    Faculty,
+    Room,
+    ServiceGuide,
+)
 from app.schemas.chat import ShowOnMap, SourceRef
 
 # Words that carry no search value. Includes a few Tagalog/Waray/Cebuano question words,
@@ -44,6 +50,9 @@ class RetrievedContext:
     buildings: list[Building] = field(default_factory=list)
     rooms: list[Room] = field(default_factory=list)
     faculty: list[Faculty] = field(default_factory=list)
+    offices: list[CampusOffice] = field(default_factory=list)
+    guides: list[ServiceGuide] = field(default_factory=list)
+    question: str = ""
     # The one building this question is mostly about (used for "Show on map"), or None.
     focus_building: Building | None = None
     # True when the question named that building (whole word), e.g. "Find the IT Building".
@@ -57,7 +66,7 @@ class RetrievedContext:
 
     @property
     def is_empty(self) -> bool:
-        return not (self.buildings or self.rooms or self.faculty)
+        return not (self.buildings or self.rooms or self.faculty or self.offices or self.guides)
 
     def to_prompt_text(self) -> str:
         """Flatten the records into plain text lines the LLM can read."""
@@ -78,6 +87,30 @@ class RetrievedContext:
                 f"[FACULTY] {f.name} ({f.department}) | office: {office} | "
                 f"schedule: {f.schedule or 'not listed'}"
             )
+        for office in self.offices:
+            location = (
+                f"{office.building.name}, {office.room_or_floor}"
+                if office.building
+                else office.room_or_floor
+            )
+            lines.append(
+                f"[CAMPUS OFFICE] {office.name} ({office.category}) | "
+                f"does: {office.what_it_does} | hours: {office.hours_label} | "
+                f"location: {location}"
+            )
+            for service in office.services:
+                lines.append(
+                    f"[OFFICE SERVICE] {office.name} — {service.title} | "
+                    f"description: {service.description or 'not listed'} | "
+                    f"requirements: {service.requirements_json} | "
+                    f"processing: {service.processing_time or 'not listed'} | "
+                    f"fee: {service.fee_note or 'not listed'}"
+                )
+        for guide in self.guides:
+            lines.append(
+                f"[SERVICE GUIDE] {guide.question_title} | {guide.summary} | "
+                f"ordered steps: {guide.steps_json}"
+            )
         return "\n".join(lines)
 
     def to_sources(self) -> list[SourceRef]:
@@ -87,6 +120,19 @@ class RetrievedContext:
             for r in self.rooms
         ]
         sources += [SourceRef(type="faculty", id=f.id, label=f.name) for f in self.faculty]
+        sources += [
+            SourceRef(type="office", id=office.id, label=office.name)
+            for office in self.offices
+        ]
+        sources += [
+            SourceRef(type="service", id=service.id, label=service.title)
+            for office in self.offices
+            for service in office.services
+        ]
+        sources += [
+            SourceRef(type="guide", id=guide.id, label=guide.question_title)
+            for guide in self.guides
+        ]
         return sources
 
 
@@ -106,7 +152,7 @@ def _matches_any(columns, keywords: list[str]):
 def retrieve_context(
     db: Session, question: str, building_id: int | None = None, limit: int = 8
 ) -> RetrievedContext:
-    ctx = RetrievedContext()
+    ctx = RetrievedContext(question=question)
 
     # If the student clicked a building on the 3D map, always include it as context.
     if building_id is not None:
@@ -157,6 +203,55 @@ def retrieve_context(
         faculty_stmt = faculty_stmt.where(Room.building_id == building_id)
     ctx.faculty = list(db.scalars(faculty_stmt))
 
+    # --- offices and service guides ---
+    all_offices = db.scalars(
+        select(CampusOffice)
+        .options(joinedload(CampusOffice.building), joinedload(CampusOffice.services))
+        .order_by(CampusOffice.sort_order.asc(), CampusOffice.name.asc())
+    ).unique().all()
+    all_guides = db.scalars(select(ServiceGuide).order_by(ServiceGuide.id.asc())).all()
+    matched_guides = [
+        guide
+        for guide in all_guides
+        if any(
+            keyword in text.casefold()
+            for text in (guide.question_title, guide.summary, guide.steps_json)
+            for keyword in keywords
+        )
+    ]
+    guide_office_slugs = {
+        office.slug
+        for office in all_offices
+        if any(
+            re.search(
+                rf'"office_slug"\s*:\s*"{re.escape(office.slug)}"',
+                guide.steps_json,
+            )
+            for guide in matched_guides
+        )
+    }
+
+    ctx.guides = matched_guides
+    for office in all_offices:
+        searchable = (
+            office.slug,
+            office.name,
+            office.category,
+            office.what_it_does,
+            office.hours_label,
+            office.room_or_floor,
+            office.building.name if office.building else "",
+            *(service.title for service in office.services),
+            *(service.description or "" for service in office.services),
+            *(service.requirements_json for service in office.services),
+        )
+        if (
+            office.slug in guide_office_slugs
+            or (building_id is not None and office.building_id == building_id)
+            or any(keyword in text.casefold() for text in searchable for keyword in keywords)
+        ):
+            ctx.offices.append(office)
+
     # --- which building should "Show on map" point at? ---
     best = keyword_buildings[0] if keyword_buildings else None
     if best and _name_score(best, keywords) > 0:
@@ -165,6 +260,30 @@ def retrieve_context(
         ctx.focus_building = ctx.rooms[0].building
     elif any(f.room for f in ctx.faculty):
         ctx.focus_building = next(f.room.building for f in ctx.faculty if f.room)
+    elif ctx.guides:
+        first_step = re.search(
+            r'"office_slug"\s*:\s*"([^"]+)"',
+            ctx.guides[0].steps_json,
+        )
+        first_office = (
+            next(
+                (office for office in ctx.offices if office.slug == first_step.group(1)),
+                None,
+            )
+            if first_step
+            else None
+        )
+        ctx.focus_building = first_office.building if first_office else None
+    elif ctx.offices:
+        ctx.focus_building = next(
+            (
+                office.building
+                for office in ctx.offices
+                if office.building
+                and any(keyword in office.name.casefold() for keyword in keywords)
+            ),
+            ctx.offices[0].building,
+        )
     elif best:
         ctx.focus_building = best  # only a partial text match, still the closest guess
 

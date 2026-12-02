@@ -12,7 +12,7 @@ const STREAM_BUDGET_MS = 2500;   // a long answer still finishes revealing withi
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButton, log, form, input, sendButton,
-  sendMessage, getBuildingId, onShowOnMap, onOpenChange }) {
+  sendMessage, getBuildingId, onShowOnMap, onOpenChange, onOpenServicesGuide }) {
   const history = [];
   let isOpen = false;
   let greeted = false;
@@ -112,7 +112,10 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
       chip.type = 'button';
       chip.className = 'chip';
       chip.textContent = label;
-      chip.addEventListener('click', () => onPick(label));
+      chip.addEventListener('click', () => {
+        if (label === 'How do I get a clearance?' && onOpenServicesGuide) onOpenServicesGuide();
+        else onPick(label);
+      });
       row.append(chip);
     }
     return row;
