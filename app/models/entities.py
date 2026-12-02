@@ -27,6 +27,31 @@ class Building(Base):
         cascade="all, delete-orphan",
         order_by="Room.room_number",
     )
+    events: Mapped[list["CampusEvent"]] = relationship(back_populates="building")
+
+
+class CampusEvent(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(32), default="event")
+    starts_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime)
+    venue_label: Mapped[str] = mapped_column(String(160))
+    building_id: Mapped[int | None] = mapped_column(
+        ForeignKey("buildings.id", ondelete="SET NULL")
+    )
+    description: Mapped[str | None] = mapped_column(Text)
+    organizer: Mapped[str] = mapped_column(String(120), default="SASO")
+    status: Mapped[str] = mapped_column(String(24), default="tentative")
+    external_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    source: Mapped[str] = mapped_column(String(32), default="local")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now()
+    )
+
+    building: Mapped[Building | None] = relationship(back_populates="events")
 
 
 class Room(Base):

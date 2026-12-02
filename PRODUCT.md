@@ -25,7 +25,7 @@ Unattended public touchscreen in landscape, left rail navigation, idle reset aft
 - 16 clickable buildings (`building_*` objects in `frontend/models/campus.glb`), matched to the `buildings` table.
 - Chat endpoint `POST /api/chat` already retrieves campus records and calls Gemini; a provider switch (`CHAT_PROVIDER=mock | gemini`) is requested so the UI works before the Gemini key is connected. The Gemini key stays server-side.
 - The 3D model is currently ~18 MB; load time matters, so loading must show real progress.
-- Left rail sections chosen: Map, Buildings, Offices & Services, Facilities, Help. Events is not included for now.
+- Left rail sections: Map, Buildings, Offices & Services, Facilities, Events, Help.
 - Undecided / missing: real data for offices, services and facilities; building descriptions; rooms and faculty.
 - School name: Eastern Visayas State University - Ormoc Campus. Assistant name: AGILA.
 

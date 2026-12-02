@@ -14,6 +14,7 @@ mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rer
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
+mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (API docs: /docs)
@@ -31,12 +32,16 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # PowerShell does not support < for input redirection, so run these through cmd.
+# Re-run schema.sql after pulling schema updates; it creates newly added tables
+# without dropping existing data.
 cmd /c "mysql -u root -p < database\schema.sql"
 cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
 
 # Optional: load real Unity building names instead of sample data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
+# Seed events after choosing the building data they should link to.
+cmd /c "mysql -u root -p evsu_navigator < database\seed_events.sql"  # tentative offline bulletin sample
 
 Copy-Item .env.example .env  # then fill in DATABASE_URL + GEMINI_API_KEY
 uvicorn app.main:app --reload
@@ -58,28 +63,36 @@ evsu-campus-navigator/
 │   │   └── entities.py      # SQLAlchemy tables  (how data is STORED)
 │   ├── schemas/
 │   │   ├── chat.py          # Pydantic: ChatRequest / ChatResponse
-│   │   └── campus.py        # Pydantic: building / room / faculty / FAQ responses
+│   │   ├── campus.py        # Pydantic: building / room / faculty / FAQ responses
+│   │   └── events.py        # Pydantic: bulletin feed responses
 │   ├── routers/             # HTTP layer only — thin, no business logic
 │   │   ├── chat.py          # POST /api/chat           (RAG endpoint)
 │   │   ├── buildings.py     # GET  /api/buildings...   (3D map data)
+│   │   ├── events.py        # GET  /api/events         (local / SASO bulletin)
 │   │   └── faqs.py          # GET  /api/faqs/trending
 │   ├── services/            # Business logic, reusable and testable
 │   │   ├── retrieval.py     # R: query MySQL for relevant records
-│   │   └── llm.py           # A+G: build prompt, call Gemini
+│   │   ├── llm.py           # A+G: build prompt, call Gemini
+│   │   └── events_provider.py # local fallback and optional SASO calendar feeds
 │   └── ml/
 │       └── trending.py      # TF-IDF + K-Means job (CLI script, run on a schedule)
 ├── database/
 │   ├── schema.sql           # CREATE TABLE statements
-│   └── seed.sql             # sample data
+│   ├── seed.sql             # sample data
+│   └── seed_events.sql      # tentative offline bulletin sample
 ├── frontend/
 │   ├── index.html           # import map -> local three.js (no CDN needed)
-│   ├── css/style.css
+│   ├── css/
+│   │   ├── style.css
+│   │   ├── transitions.css
+│   │   └── events-bulletin.css
 │   ├── models/campus.glb    # the 3D campus (PLACEHOLDER boxes until you export the real one)
 │   ├── vendor/              # three.js + loaders + Draco decoder, copied in (works offline)
 │   └── js/
 │       ├── main.js          # entry point: building list first, then loads the 3D viewer
 │       ├── campus-viewer.js # three.js: load .glb, orbit, click a building -> name
 │       ├── building-panel.js# fetch() building data -> side panel (shared by 3D + menu)
+│       ├── events-bulletin.js # SASO bulletin, filters, and map focus
 │       └── chat.js          # chat widget + trending FAQ buttons
 ├── tools/inspect_glb.py     # checks size, triangles, building names, DB match of a .glb
 ├── docs/UNITY_TO_WEB_GUIDE.md  # Unity -> Blender -> campus.glb, step by step
@@ -98,8 +111,13 @@ evsu-campus-navigator/
 | GET | `/api/buildings` | List buildings |
 | GET | `/api/buildings/by-object/{object_name}` | Building + rooms + faculty, looked up by 3D object name |
 | GET | `/api/buildings/{id}` | Same, by database id |
+| GET | `/api/events?category=event` | Bulletin feed; optional `event` or `announcement` filter |
 | GET | `/api/faqs/trending?limit=5` | Output of the ML job |
 | GET | `/api/health` | Liveness check |
+
+Events use the local database by default. After SASO confirms access, set `EVENTS_SOURCE`
+to `google_calendar` (with the calendar ID and API key) or `ical` (with a public feed URL)
+in `.env`. Keep `SASO_CALENDAR_CONFIRMED=false` until the office confirms the schedule.
 
 ## Connecting the 3D model to the database
 

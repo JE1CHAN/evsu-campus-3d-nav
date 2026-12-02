@@ -3,6 +3,8 @@
 Uses an in-memory SQLite database and a fake Gemini, so no MySQL server or API key is needed.
 This is the benefit of `Depends(get_db)`: tests can swap the database out.
 """
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -11,9 +13,10 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import get_db
 from app.main import app
-from app.models.entities import Base, Building, Faculty, Room, SearchLog, TrendingFAQ
+from app.models.entities import Base, Building, CampusEvent, Faculty, Room, SearchLog, TrendingFAQ
 from app.config import Settings
 from app.routers import chat as chat_router
+from app.services import events_provider
 
 engine = create_engine(
     "sqlite://",
@@ -34,6 +37,20 @@ def client(monkeypatch):
         db.add_all([it, lab, office,
                     Faculty(name="Prof. Sample One", department="Information Technology",
                             room=office, schedule="Mon/Wed 9-11"),
+                    CampusEvent(
+                        title="Orientation",
+                        category="event",
+                        starts_at=datetime(2026, 12, 8, 8, 30),
+                        venue_label="IT Building",
+                        building=it,
+                    ),
+                    CampusEvent(
+                        title="Scholarship Renewal",
+                        category="announcement",
+                        starts_at=datetime(2026, 12, 10, 9),
+                        venue_label="IT Building, Room 204",
+                        building=it,
+                    ),
                     TrendingFAQ(clustered_topic="where is the registrar", frequency_count=9)])
         db.commit()
 
@@ -99,6 +116,126 @@ def test_unknown_building_returns_404(client):
 def test_trending_faqs(client):
     body = client.get("/api/faqs/trending").json()
     assert body[0]["clustered_topic"] == "where is the registrar"
+
+
+def test_events_feed_returns_local_entries_and_filters_by_category(client):
+    response = client.get("/api/events")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["calendar_status"] == "tentative"
+    assert body["status_label"] == "Schedule preview · Pending SASO calendar confirmation"
+    assert [item["title"] for item in body["items"]] == [
+        "Orientation",
+        "Scholarship Renewal",
+    ]
+    assert body["items"][0]["building_mesh_name"] == "building_it"
+    assert body["items"][0]["status"] == "tentative"
+
+    filtered = client.get("/api/events?category=announcement")
+    assert [item["title"] for item in filtered.json()["items"]] == ["Scholarship Renewal"]
+    assert client.get("/api/events?category=invalid").status_code == 422
+
+
+def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(client, monkeypatch):
+    monkeypatch.setattr(
+        events_provider,
+        "get_settings",
+        lambda: Settings(
+            events_source="google_calendar",
+            google_calendar_id="calendar@example.com",
+            google_calendar_api_key="test-key",
+            events_cache_ttl_seconds=0,
+        ),
+    )
+    monkeypatch.setattr(
+        events_provider,
+        "_fetch_google_calendar_sync",
+        lambda: [
+            {
+                "id": "google-1",
+                "summary": "[announcement] Scholarship renewal",
+                "location": "IT Building, Room 204",
+                "start": {"dateTime": "2026-12-10T09:00:00+08:00"},
+                "end": {"dateTime": "2026-12-10T17:00:00+08:00"},
+                "status": "confirmed",
+            }
+        ],
+    )
+
+    body = client.get("/api/events").json()
+    item = body["items"][0]
+    assert body["calendar_status"] == "tentative"
+    assert item["title"] == "Scholarship renewal"
+    assert item["category"] == "announcement"
+    assert item["building_name"] == "IT Building"
+    assert item["building_mesh_name"] == "building_it"
+    assert item["status"] == "tentative"
+    assert item["source"] == "google_calendar"
+
+
+def test_calendar_provider_failure_falls_back_to_saved_events(client, monkeypatch):
+    monkeypatch.setattr(
+        events_provider,
+        "get_settings",
+        lambda: Settings(
+            events_source="google_calendar",
+            google_calendar_id="calendar@example.com",
+            google_calendar_api_key="test-key",
+            events_cache_ttl_seconds=0,
+        ),
+    )
+
+    def fail_fetch():
+        raise events_provider.CalendarFetchError("Calendar unavailable")
+
+    monkeypatch.setattr(events_provider, "_fetch_google_calendar_sync", fail_fetch)
+    body = client.get("/api/events").json()
+
+    assert body["calendar_status"] == "fallback"
+    assert body["status_label"] == "Calendar unreachable · Showing saved campus schedule"
+    assert [item["source"] for item in body["items"]] == ["local", "local"]
+
+
+def test_ical_feed_parses_all_day_events(client, monkeypatch):
+    monkeypatch.setattr(
+        events_provider,
+        "get_settings",
+        lambda: Settings(
+            events_source="ical",
+            saso_ical_url="https://calendar.example.com/saso.ics",
+            events_cache_ttl_seconds=0,
+        ),
+    )
+    monkeypatch.setattr(
+        events_provider,
+        "_fetch_ical_sync",
+        lambda: events_provider._parse_ical_events(
+            "BEGIN:VCALENDAR\r\n"
+            "BEGIN:VEVENT\r\n"
+            "UID:briefing-1\r\n"
+            "DTSTART;VALUE=DATE:20261215\r\n"
+            "SUMMARY:Leadership briefing\r\n"
+            "LOCATION:IT Building\r\n"
+            "END:VEVENT\r\n"
+            "BEGIN:VEVENT\r\n"
+            "UID:briefing-2\r\n"
+            "DTSTART;TZID=Asia/Manila:20261215T133000\r\n"
+            "SUMMARY:Afternoon briefing\r\n"
+            "LOCATION:IT Building\r\n"
+            "END:VEVENT\r\n"
+            "END:VCALENDAR\r\n"
+        ),
+    )
+
+    body = client.get("/api/events").json()
+    item = body["items"][0]
+    timed_item = body["items"][1]
+    assert item["title"] == "Leadership briefing"
+    assert item["starts_at"] == "2026-12-15T08:00:00+08:00"
+    assert item["building_name"] == "IT Building"
+    assert item["source"] == "ical"
+    assert item["status"] == "tentative"
+    assert timed_item["starts_at"] == "2026-12-15T13:30:00+08:00"
 
 
 # ---- mock provider (CHAT_PROVIDER=mock) -------------------------------------------------

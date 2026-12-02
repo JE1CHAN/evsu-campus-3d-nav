@@ -1,5 +1,5 @@
 /**
- * Left rail. Items are <button data-section="map|buildings|offices|facilities|help">.
+ * Left rail. Items are <button data-section="map|buildings|offices|facilities|events|help">.
  * Wide screens: always expanded. Narrow screens: icons only, the menu button expands it.
  */
 export function createSideNav({ rail, menuButton, onSelect }) {

@@ -88,3 +88,30 @@ CREATE TABLE IF NOT EXISTS trending_faqs (
   PRIMARY KEY (id),
   KEY idx_trending_frequency (frequency_count)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 6. events
+--    Local bulletin entries also serve as the cache/fallback for calendar sync.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS events (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  title        VARCHAR(200) NOT NULL,
+  category     VARCHAR(32)  NOT NULL DEFAULT 'event',
+  starts_at    DATETIME     NOT NULL,
+  ends_at      DATETIME     NULL,
+  venue_label  VARCHAR(160) NOT NULL,
+  building_id  INT UNSIGNED NULL,
+  description  TEXT         NULL,
+  organizer    VARCHAR(120) NOT NULL DEFAULT 'SASO',
+  status       VARCHAR(24)  NOT NULL DEFAULT 'tentative',
+  external_id  VARCHAR(255) NULL,
+  source       VARCHAR(32)  NOT NULL DEFAULT 'local',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_events_external_id (external_id),
+  KEY idx_events_starts_at (starts_at),
+  KEY idx_events_category (category),
+  CONSTRAINT fk_events_building
+    FOREIGN KEY (building_id) REFERENCES buildings (id)
+    ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB;

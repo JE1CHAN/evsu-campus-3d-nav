@@ -13,6 +13,8 @@
   <link rel="preload" href="vendor/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/transitions.css">
+  <link rel="stylesheet" href="css/events-bulletin.css">
 
   <!-- three.js is vendored locally (no CDN), so the kiosk works offline. -->
   <script type="importmap">
@@ -59,6 +61,14 @@
       <li><button class="rail__item" type="button" data-section="facilities">
         <span data-icon="library" data-icon-size="28"></span>
         <span class="rail__label rail__label--hideable">Facilities</span>
+      </button></li>
+      <li><button class="rail__item rail__item--events" type="button" data-section="events"
+                  aria-controls="events-panel" aria-expanded="false">
+        <span data-icon="calendar-days" data-icon-size="28"></span>
+        <span class="rail__label rail__label--hideable">Events</span>
+        <span class="t-badge" id="events-nav-badge" data-open="false" aria-hidden="true">
+          <span class="t-badge-dot" id="events-nav-badge-count">0</span>
+        </span>
       </button></li>
       <li><button class="rail__item" type="button" data-section="help">
         <span data-icon="circle-help" data-icon-size="28"></span>
@@ -129,6 +139,76 @@
       <div class="panel__body" id="panel-body"></div>
     </aside>
   </main>
+
+  <aside id="events-panel" class="bulletin-panel t-panel-slide" data-open="false"
+         role="region" aria-label="Campus Events and Announcements" aria-hidden="true" inert>
+    <header class="bulletin-header">
+      <div class="bulletin-heading t-stagger" id="bulletin-header-text">
+        <h2 class="bulletin-title t-stagger-line t-stagger-line--1">Events &amp; Announcements</h2>
+        <p class="bulletin-subtitle t-stagger-line t-stagger-line--2">
+          Campus activities and notices, linked to the 3D map.
+        </p>
+      </div>
+      <button type="button" class="bulletin-close-btn" id="bulletin-close-btn"
+              aria-label="Close bulletin">
+        <span data-icon="x" data-icon-size="24"></span>
+      </button>
+    </header>
+
+    <div class="bulletin-toolbar">
+      <div class="saso-status-bar" id="saso-status-bar" data-status="tentative">
+        <span class="saso-status-left">
+          <span class="saso-status-dot" aria-hidden="true"></span>
+          <span id="saso-status-label">Schedule preview · Pending SASO calendar confirmation</span>
+        </span>
+        <button type="button" class="bulletin-refresh-btn" id="bulletin-refresh-btn">Refresh</button>
+      </div>
+
+      <div class="bulletin-tabs-row">
+        <div class="t-tabs" id="bulletin-tabs" role="tablist" aria-label="Filter bulletin">
+          <span class="t-tabs-pill" aria-hidden="true"></span>
+          <button type="button" id="bulletin-tab-all" class="t-tab" role="tab" data-filter="all"
+                  aria-selected="true" aria-controls="bulletin-list">All</button>
+          <button type="button" id="bulletin-tab-event" class="t-tab" role="tab" data-filter="event"
+                  aria-selected="false" tabindex="-1" aria-controls="bulletin-list">Events</button>
+          <button type="button" id="bulletin-tab-announcement" class="t-tab" role="tab" data-filter="announcement"
+                  aria-selected="false" tabindex="-1" aria-controls="bulletin-list">Announcements</button>
+        </div>
+        <span class="bulletin-count" id="bulletin-count" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <div class="bulletin-body t-skel" id="bulletin-skel" data-state="loading">
+      <div class="t-skel-skeleton is-pulsing bulletin-skel-list" aria-hidden="true">
+        <div class="bulletin-skel-row">
+          <span class="skel-date"></span>
+          <span class="skel-lines">
+            <span class="skel-line skel-line--title"></span>
+            <span class="skel-line skel-line--meta"></span>
+            <span class="skel-line skel-line--cta"></span>
+          </span>
+        </div>
+        <div class="bulletin-skel-row">
+          <span class="skel-date"></span>
+          <span class="skel-lines">
+            <span class="skel-line skel-line--title"></span>
+            <span class="skel-line skel-line--meta"></span>
+            <span class="skel-line skel-line--cta"></span>
+          </span>
+        </div>
+        <div class="bulletin-skel-row">
+          <span class="skel-date"></span>
+          <span class="skel-lines">
+            <span class="skel-line skel-line--title"></span>
+            <span class="skel-line skel-line--meta"></span>
+            <span class="skel-line skel-line--cta"></span>
+          </span>
+        </div>
+      </div>
+      <div class="t-skel-content bulletin-scroll" id="bulletin-list"
+           role="tabpanel" aria-labelledby="bulletin-tab-all" aria-live="polite" tabindex="0"></div>
+    </div>
+  </aside>
 </div>
 
 <!-- ============================ AGILA chat ============================ -->
@@ -157,6 +237,8 @@
     <button class="chat__send" id="chat-send" type="submit" aria-label="Send message"><span data-icon="send" data-icon-size="26"></span></button>
   </form>
 </section>
+
+<div id="bulletin-toast" class="bulletin-toast t-toast" role="status" aria-live="polite"></div>
 
 <!-- ============================ Welcome screen ============================ -->
 <div class="welcome t-stagger" id="welcome" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="welcome-title" data-state="visible">

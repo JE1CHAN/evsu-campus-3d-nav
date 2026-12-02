@@ -2,6 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,12 @@ class Settings(BaseSettings):
     chat_provider: Literal["mock", "gemini"] = "mock"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"
+    events_source: Literal["local", "google_calendar", "ical"] = "local"
+    saso_calendar_confirmed: bool = False
+    google_calendar_id: str = ""
+    google_calendar_api_key: str = ""
+    saso_ical_url: str = ""
+    events_cache_ttl_seconds: int = Field(default=300, ge=0)
     # Origins allowed to call the API from a browser (e.g. VS Code Live Server).
     cors_origins: list[str] = ["http://127.0.0.1:5500", "http://localhost:5500"]
 

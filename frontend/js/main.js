@@ -16,6 +16,7 @@ import { createWelcome } from './welcome-intro.js';
 import { createMapLoader } from './map-loader.js';
 import { createInfoPanel } from './building-panel.js';
 import { createChat } from './chat.js';
+import { initEventsBulletin } from './events-bulletin.js';
 import { sendMessage } from './chat-service.js';
 import { startIdleWatcher } from './idle-reset.js';
 import { lockKiosk } from './kiosk.js';
@@ -29,6 +30,7 @@ let viewer = null;          // the map, once it has loaded
 let mapLoaded = false;
 let introPending = true;    // play the camera intro the next time the welcome closes
 let greetTimer = null;
+let eventsBulletin = null;
 
 // --- parts ---------------------------------------------------------------------------------
 const theme = initTheme({
@@ -39,12 +41,20 @@ const theme = initTheme({
 const nav = createSideNav({
   rail: $('#rail'), menuButton: $('#rail-menu'),
   onSelect(section) {
+    if (section === 'events') {
+      if (eventsBulletin?.isOpen()) eventsBulletin.close({ restoreFocus: false });
+      else eventsBulletin?.open();
+      return;
+    }
+
     if (section === 'map') {
+      eventsBulletin?.close({ restoreFocus: false });
       panel.close();
       viewer?.clearSelection();
       viewer?.resetView();
       nav.setActive('map');
     } else {
+      eventsBulletin?.close({ restoreFocus: false });
       panel.open(section);
     }
   },
@@ -53,7 +63,11 @@ const nav = createSideNav({
 const panel = createInfoPanel({
   panel: $('#info-panel'), titleEl: $('#panel-title'), bodyEl: $('#panel-body'), closeButton: $('#panel-close'),
   apiBase: config.apiBase, groups: config.groups,
-  onOpenChange: (open) => { updateInset(); if (!open) nav.setActive('map'); },
+  onOpenChange: (open) => {
+    if (open) eventsBulletin?.close({ restoreFocus: false });
+    updateInset();
+    if (!open) nav.setActive('map');
+  },
   onSectionChange: (section) => nav.setActive(section),
   onBuildingSelected: (building) => viewer?.focusBuilding(building.spline_object_name),
   onAskAgila(building) {
@@ -72,7 +86,46 @@ const chat = createChat({
     if (window.innerWidth <= 800) chat.close();   // on phones the chat would cover the map
     panel.selectBuilding(target.object_name);
   },
-  onOpenChange: (open) => { document.documentElement.dataset.chatOpen = String(open); },
+  onOpenChange: (open) => {
+    if (open) eventsBulletin?.close({ restoreFocus: false });
+    document.documentElement.dataset.chatOpen = String(open);
+  },
+});
+
+eventsBulletin = initEventsBulletin({
+  apiBase: config.apiBase,
+  panel: $('#events-panel'),
+  closeButton: $('#bulletin-close-btn'),
+  refreshButton: $('#bulletin-refresh-btn'),
+  headerText: $('#bulletin-header-text'),
+  statusBar: $('#saso-status-bar'),
+  statusLabel: $('#saso-status-label'),
+  count: $('#bulletin-count'),
+  skeleton: $('#bulletin-skel'),
+  list: $('#bulletin-list'),
+  tabsBar: $('#bulletin-tabs'),
+  navButton: document.querySelector('[data-section="events"]'),
+  navBadge: $('#events-nav-badge'),
+  navBadgeCount: $('#events-nav-badge-count'),
+  toast: $('#bulletin-toast'),
+  onOpenChange(open) {
+    document.documentElement.dataset.eventsOpen = String(open);
+    if (open) {
+      panel.close();
+      chat.close();
+      nav.setActive('events');
+    } else {
+      nav.setActive('map');
+    }
+  },
+  onShowOnMap({ meshName }) {
+    const focused = viewer?.focusBuilding(meshName) ?? false;
+    if (focused) {
+      nav.setActive('map');
+      $('#campus-canvas').focus({ preventScroll: true });
+    }
+    return focused;
+  },
 });
 
 const welcome = createWelcome({
@@ -153,6 +206,7 @@ function setWelcomePose(name) {
 function resetKiosk() {
   clearTimeout(greetTimer);
   panel.close();
+  eventsBulletin?.close({ restoreFocus: false });
   chat.reset();
   theme.reset();
   nav.collapse();
@@ -169,6 +223,7 @@ document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea');
   if (event.key === 'Escape') {
     if (chat.isOpen()) chat.close();
+    else if (eventsBulletin?.isOpen()) eventsBulletin.close({ restoreFocus: true });
     else if (panel.isOpen()) panel.close();
   } else if (event.key === '/' && !typing && !welcome.isVisible()) {
     event.preventDefault();

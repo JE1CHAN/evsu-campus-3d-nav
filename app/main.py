@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.routers import buildings, chat, faqs
+from app.routers import buildings, chat, events, faqs
 
 settings = get_settings()
 
@@ -31,6 +31,7 @@ app.add_middleware(
 # All API routes live under /api so they never collide with frontend files.
 app.include_router(chat.router, prefix="/api", tags=["chat"])
 app.include_router(buildings.router, prefix="/api")
+app.include_router(events.router, prefix="/api")
 app.include_router(faqs.router, prefix="/api")
 
 
