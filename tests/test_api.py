@@ -207,6 +207,14 @@ def test_trending_faqs(client):
     assert body[0]["clustered_topic"] == "where is the registrar"
 
 
+def test_security_headers_apply_to_api_and_frontend(client):
+    for response in (client.get("/api/health"), client.get("/")):
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+        assert response.headers["Permissions-Policy"] == "camera=(), microphone=()"
+
+
 def test_services_directory_serializes_offices_guides_and_building_mesh(client):
     response = client.get("/api/services")
     assert response.status_code == 200
