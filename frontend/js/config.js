@@ -38,14 +38,6 @@ export const config = {
     noMap: 'assets/agila_no_map.png',             // "Map couldn't load"
   },
 
-  chips: [                         // suggestion buttons under AGILA's greeting
-    'Where is the library?',
-    'Where is the canteen?',
-    'Find the IT Building',
-    'Where is the gym?',
-    'How do I get a clearance?',
-  ],
-
   /**
    * Map shortcuts for "Offices" and "Facilities".
    * Each entry is the 3D object name of a building (same as buildings.spline_object_name in MySQL).

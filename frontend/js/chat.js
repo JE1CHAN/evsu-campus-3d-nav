@@ -5,6 +5,7 @@
  */
 import { config, prefersReducedMotion } from './config.js';
 import { icon } from './icons.js';
+import { getTrendingQuestions } from './faq-service.js';
 
 const MIN_TYPING_MS = 600;
 const STREAM_BUDGET_MS = 2500;   // a long answer still finishes revealing within this
@@ -18,6 +19,8 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
   let greeted = false;
   let pending = false;
   let session = 0;                 // bumped by reset() so old answers are thrown away
+  let trendingQuestions = [];
+  let trendingQuestionsFailed = false;
 
   let follow = true;               // false while the greeting shows, so its picture and first line stay in view
   const scrollToEnd = () => { if (follow) log.scrollTop = log.scrollHeight; };
@@ -107,18 +110,62 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
   function chipsRow(onPick) {
     const row = document.createElement('div');
     row.className = 'chips';
-    for (const label of config.chips) {
+
+    if (!trendingQuestions.length) {
+      const note = document.createElement('span');
+      note.className = 'chips__note';
+      note.setAttribute('role', 'status');
+      note.textContent = trendingQuestionsFailed
+        ? 'Trending questions could not be loaded.'
+        : 'No trending questions available yet.';
+      row.append(note);
+
+      if (trendingQuestionsFailed) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'chip';
+        retry.textContent = 'Try again';
+        retry.addEventListener('click', async () => {
+          retry.disabled = true;
+          try {
+            trendingQuestions = await getTrendingQuestions({ refresh: true });
+            trendingQuestionsFailed = false;
+            row.replaceWith(chipsRow(onPick));
+          } catch (error) {
+            console.error('Could not load trending questions:', error);
+            retry.disabled = false;
+          }
+        });
+        row.append(retry);
+      }
+      return row;
+    }
+
+    for (const question of trendingQuestions) {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'chip';
-      chip.textContent = label;
+      chip.textContent = question;
       chip.addEventListener('click', () => {
-        if (label === 'How do I get a clearance?' && onOpenServicesGuide) onOpenServicesGuide();
-        else onPick(label);
+        if (question === 'How do I get a clearance?' && onOpenServicesGuide) {
+          onOpenServicesGuide();
+        } else {
+          onPick(question);
+        }
       });
       row.append(chip);
     }
     return row;
+  }
+
+  async function loadTrendingQuestions() {
+    try {
+      trendingQuestions = await getTrendingQuestions();
+      trendingQuestionsFailed = false;
+    } catch (error) {
+      console.error('Could not load trending questions:', error);
+      trendingQuestionsFailed = true;
+    }
   }
 
   /** Fill the typing message with the answer: new pose (cross-fade), dots replaced by the words. */
@@ -155,12 +202,15 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     if (greeted) return;
     greeted = true;
     const token = session;
+    const trendingRequest = loadTrendingQuestions();
     const typing = addTyping();
     await wait(MIN_TYPING_MS);
     if (token !== session) return;
-    const text = `Hi! I'm ${config.botName}, your campus guide. Ask me where a building or room is, or tap a suggestion below.`;
+    const text = `Hi! I'm ${config.botName}, your campus guide. Ask me where a building or room is, or tap a trending question below.`;
     history.push({ role: 'bot', text });
     follow = false;
+    await trendingRequest;
+    if (token !== session) return;
     await addBot(text, { message: typing, pose: config.poses.greeting, withChips: true, token });
     log.scrollTop = 0;
   }

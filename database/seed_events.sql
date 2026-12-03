@@ -55,3 +55,26 @@ WHERE NOT EXISTS (
     AND events.starts_at = seed.starts_at
     AND events.source = 'local'
 );
+
+-- Repair links when this seed was run before its buildings existed.
+UPDATE events AS event_row
+JOIN (
+  SELECT
+    'General Student Orientation & Organization Fair' AS title,
+    '2026-12-08 08:30:00' AS starts_at,
+    'Gym' AS building_name
+  UNION ALL SELECT
+    'Scholarship Renewal & Document Verification',
+    '2026-12-10 09:00:00',
+    'Administration Building'
+  UNION ALL SELECT
+    'Campus Leadership & Accreditation Briefing',
+    '2026-12-15 13:30:00',
+    'Academic Building'
+) AS seed
+  ON seed.title = event_row.title
+  AND seed.starts_at = event_row.starts_at
+  AND event_row.source = 'local'
+JOIN buildings AS building ON building.name = seed.building_name
+SET event_row.building_id = building.id
+WHERE event_row.building_id IS NULL OR event_row.building_id <> building.id;
