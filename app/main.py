@@ -3,8 +3,9 @@ Interactive API docs (free with FastAPI):  http://127.0.0.1:8000/docs
 """
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import RequestResponseEndpoint
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
@@ -27,6 +28,19 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=()"
+    return response
+
 
 # All API routes live under /api so they never collide with frontend files.
 app.include_router(chat.router, prefix="/api", tags=["chat"])

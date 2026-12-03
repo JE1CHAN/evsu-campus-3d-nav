@@ -54,6 +54,14 @@ python -m app.ml.trending --demo
 python -m app.ml.trending --days 30 --clusters 5
 ```
 
+## GitHub security checks
+
+Pull requests run the test suite, audit Python dependencies with `pip-audit`, and review dependency changes. Dependabot checks Python packages and GitHub Actions weekly. Workflows use read-only repository permissions by default. Enable the dependency graph in the repository's GitHub security settings for dependency review to work.
+
+The app adds `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` to API and frontend responses. Configure HSTS at the HTTPS deployment proxy; a Content Security Policy needs separate validation against the frontend's inline scripts and assets before enabling it.
+
+Protect `main` in GitHub under **Settings → Rules → Rulesets** (or **Branches**): require pull requests and successful status checks `CI and security / tests`, `CI and security / dependency-audit`, and `CI and security / dependency-review`. The repository's branch-protection state is managed in GitHub and cannot be set by these files.
+
 ## Project structure
 
 ```
