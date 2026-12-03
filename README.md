@@ -10,7 +10,7 @@ pip install -r requirements.txt
 
 mysql -u root -p < database/schema.sql                # create tables (Bash/CMD)
 mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rerun (Bash/CMD)
-# Optional: load real Unity building names instead of sample data.
+# Optional: load real Unity building names and building-panel directory data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 cmd /c "mysql -u root -p < database\schema.sql"
 cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
 
-# Optional: load real Unity building names instead of sample data.
+# Optional: load real Unity building names and building-panel directory data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
 # Seed events after choosing the building data they should link to.
@@ -117,12 +117,12 @@ evsu-campus-navigator/
 |---|---|---|
 | POST | `/api/chat` | RAG chatbot. Body: `{"question": "...", "building_id": 1}` (`building_id` optional) |
 | GET | `/api/buildings` | List buildings |
-| GET | `/api/buildings/by-object/{object_name}` | Building + rooms + faculty, looked up by 3D object name |
+| GET | `/api/buildings/by-object/{object_name}` | Building + rooms, faculty, and building-panel directory data, looked up by 3D object name |
 | GET | `/api/buildings/{id}` | Same, by database id |
 | GET | `/api/events?category=event` | Bulletin feed; optional `event` or `announcement` filter |
 | GET | `/api/services` | Office directory and guides; optional `category` and `q` filters |
 | GET | `/api/services/guides/{slug}` | One ordered multi-office service guide |
-| GET | `/api/faqs/trending?limit=5` | Output of the ML job |
+| GET | `/api/faqs/trending?limit=5` | ML-generated question suggestions for AGILA chat and Help |
 | GET | `/api/health` | Liveness check |
 
 Events use the local database by default. After SASO confirms access, set `EVENTS_SOURCE`
@@ -159,7 +159,7 @@ The building buttons under the map call the same code path, so they work even wi
 | 2–3 | Finish DB seed with real data; CRUD/admin endpoints; name 3D objects `building_*` to match the DB |
 | 4 | Export `campus.glb`; check it with `tools/inspect_glb.py`; polish the UI |
 | 5 | Tune the RAG prompt and retrieval; collect test questions (English/Tagalog/Waray) |
-| 6 | Run the ML job on real logs; tune k; show trending FAQs in the UI |
+| 6 | Run the ML job on real logs and tune k for trending chat and Help suggestions |
 | 7 | Rate limiting, error handling, more tests, deployment |
 | 8 | Documentation, demo script, buffer |
 

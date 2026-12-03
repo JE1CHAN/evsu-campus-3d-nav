@@ -43,6 +43,55 @@ CREATE TABLE IF NOT EXISTS rooms (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
+-- 2b. building directory rooms
+--     Display names and floors for the building detail panel.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS building_directory_rooms (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  building_id  INT UNSIGNED NOT NULL,
+  name         VARCHAR(255) NOT NULL,
+  floor        VARCHAR(60)  NOT NULL DEFAULT '',
+  sort_order   INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_building_directory_rooms_building (building_id, sort_order),
+  CONSTRAINT fk_building_directory_rooms_building
+    FOREIGN KEY (building_id) REFERENCES buildings (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 2c. building directory offices and staff
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS building_directory_offices (
+  id           VARCHAR(64)  NOT NULL,
+  building_id  INT UNSIGNED NOT NULL,
+  name         VARCHAR(200) NOT NULL,
+  floor        VARCHAR(60)  NOT NULL DEFAULT '',
+  sort_order   INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_building_directory_offices_building (building_id, sort_order),
+  CONSTRAINT fk_building_directory_offices_building
+    FOREIGN KEY (building_id) REFERENCES buildings (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS building_directory_staff (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  office_id    VARCHAR(64)  NOT NULL,
+  name         VARCHAR(150) NOT NULL,
+  staff_rank   VARCHAR(120) NULL,
+  position     VARCHAR(200) NULL,
+  email        VARCHAR(254) NULL,
+  avatar       VARCHAR(500) NULL,
+  sort_order   INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_building_directory_staff_office (office_id, sort_order),
+  CONSTRAINT fk_building_directory_staff_office
+    FOREIGN KEY (office_id) REFERENCES building_directory_offices (id)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
 -- 3. faculty
 --    Faculty keep their record if a room is removed (room_id -> NULL).
 --    `schedule` is free text for now (e.g. "Mon/Wed 9:00-11:00 consultation").

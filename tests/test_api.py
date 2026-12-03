@@ -16,6 +16,9 @@ from app.main import app
 from app.models.entities import (
     Base,
     Building,
+    BuildingDirectoryOffice,
+    BuildingDirectoryRoom,
+    BuildingDirectoryStaff,
     CampusEvent,
     CampusOffice,
     Faculty,
@@ -45,6 +48,29 @@ def client(monkeypatch):
                       description="Computer laboratories and IT offices.")
         lab = Room(building=it, room_number="101", purpose="Computer Laboratory 1")
         office = Room(building=it, room_number="201", purpose="IT Faculty Room")
+        directory_room = BuildingDirectoryRoom(
+            building=it,
+            name="ITB 203 - Computer Laboratory",
+            floor="2nd Floor",
+            sort_order=1,
+        )
+        directory_office = BuildingDirectoryOffice(
+            id="itb-it-faculty",
+            building=it,
+            name="IT Faculty Office",
+            floor="1st Floor",
+            sort_order=1,
+            staff=[
+                BuildingDirectoryStaff(
+                    name="ENGR. SAMPLE",
+                    rank="Assistant Professor I",
+                    position="Head, Information Technology Department",
+                    email="sample@evsu.edu.ph",
+                    avatar="",
+                    sort_order=1,
+                )
+            ],
+        )
         registrar = CampusOffice(
             slug="registrar",
             name="Office of the Campus Registrar",
@@ -68,7 +94,7 @@ def client(monkeypatch):
                 )
             ],
         )
-        db.add_all([it, lab, office,
+        db.add_all([it, lab, office, directory_room, directory_office,
                     Faculty(name="Prof. Sample One", department="Information Technology",
                             room=office, schedule="Mon/Wed 9-11"),
                     registrar,
@@ -164,6 +190,11 @@ def test_building_by_spline_object_includes_rooms_and_faculty(client):
     assert body["name"] == "IT Building"
     rooms = {r["room_number"]: r for r in body["rooms"]}
     assert rooms["201"]["faculty"][0]["name"] == "Prof. Sample One"
+    assert body["directory_rooms"] == [
+        {"name": "ITB 203 - Computer Laboratory", "floor": "2nd Floor"}
+    ]
+    assert body["directory_offices"][0]["id"] == "itb-it-faculty"
+    assert body["directory_offices"][0]["staff"][0]["email"] == "sample@evsu.edu.ph"
 
 
 def test_unknown_building_returns_404(client):

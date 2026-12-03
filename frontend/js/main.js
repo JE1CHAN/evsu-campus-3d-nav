@@ -91,6 +91,11 @@ const panel = createInfoPanel({
     chat.open();
     chat.send(`Tell me about the ${building.name}`);
   },
+  onAskTrendingQuestion(question) {
+    panel.close();
+    chat.open();
+    chat.send(question);
+  },
 });
 
 chat = createChat({

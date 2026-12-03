@@ -9,15 +9,21 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
-from app.models.entities import Building, Room
+from app.models.entities import Building, BuildingDirectoryOffice, Room
 from app.schemas.campus import BuildingDetail, BuildingSummary
 
 router = APIRouter(prefix="/buildings", tags=["buildings"])
 
 
 def _detail_query() -> Select:
-    # selectinload fetches rooms -> faculty in 2 extra queries (avoids the N+1 problem).
-    return select(Building).options(selectinload(Building.rooms).selectinload(Room.faculty))
+    # Load all detail collections separately to avoid N+1 queries.
+    return select(Building).options(
+        selectinload(Building.rooms).selectinload(Room.faculty),
+        selectinload(Building.directory_rooms),
+        selectinload(Building.directory_offices).selectinload(
+            BuildingDirectoryOffice.staff
+        ),
+    )
 
 
 @router.get("", response_model=list[BuildingSummary])

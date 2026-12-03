@@ -407,8 +407,8 @@ button { cursor: pointer; }
   position: absolute;
   left: 0; top: 0;
   z-index: 4;
-  width: 48px; height: 48px;
-  margin: -48px 0 0 -24px;              /* the tip of the pin sits on the point */
+  width: 64px; height: 64px;
+  margin: -64px 0 0 -32px;              /* the tip of the pin sits on the point */
   pointer-events: none;
   transform: translate3d(var(--x, 0px), var(--y, 0px), 0);
 }
@@ -420,7 +420,13 @@ button { cursor: pointer; }
   transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out);
 }
 .map-pin[data-visible="true"] .map-pin__icon { opacity: 1; transform: translateY(0); }
-.map-pin .icon { fill: var(--accent); stroke: var(--on-accent); stroke-width: 1.75; filter: drop-shadow(0 0 0 transparent); }
+.map-pin .icon {
+  width: 64px; height: 64px;
+  fill: var(--accent);
+  stroke: var(--on-accent);
+  stroke-width: 1.75;
+  filter: drop-shadow(0 0 0 transparent);
+}
 
 /* ---- Loader (inside the map area, rail stays usable) ---- */
 .map-loader {
@@ -738,6 +744,7 @@ button { cursor: pointer; }
   gap: var(--s2);
   margin-top: var(--s3);
 }
+.chips__note { align-self: center; color: var(--text-muted); font-size: var(--text-sm); }
 
 .chip {
   min-height: 40px;

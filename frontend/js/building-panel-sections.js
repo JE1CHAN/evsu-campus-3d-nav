@@ -1,5 +1,3 @@
-import { getBuildingDirectory } from "./building-directory-data.js";
-
 const MAX_STAFF_PER_OFFICE = 3;
 
 function escapeHtml(str = "") {
@@ -120,19 +118,16 @@ function renderRoomsList(rooms) {
  * Renders box-free Offices (with per-office Faculty & Staff disclosure)
  * and Rooms inside building-panel.js.
  */
-export function renderBuildingDirectorySections(containerEl, buildingName, fallbackRooms = []) {
+export function renderBuildingDirectorySections(
+  containerEl,
+  directoryOffices = [],
+  directoryRooms = [],
+  fallbackRooms = []
+) {
   if (!containerEl) return;
 
-  const dir = getBuildingDirectory(buildingName);
-  const offices = dir.offices || [];
-  const rooms =
-    dir.rooms && dir.rooms.length
-      ? dir.rooms
-      : (fallbackRooms || []).map((r) =>
-          typeof r === "string"
-            ? { floor: "", name: r }
-            : { floor: r.floor || "", name: r.name || "" }
-        );
+  const offices = directoryOffices || [];
+  const rooms = directoryRooms.length ? directoryRooms : fallbackRooms;
 
   const officeById = new Map(offices.map((o) => [o.id, o]));
 

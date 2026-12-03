@@ -11,6 +11,7 @@
 import { icon } from './icons.js';
 import { config } from './config.js';
 import { renderBuildingDirectorySections } from './building-panel-sections.js';
+import { getTrendingQuestions } from './faq-service.js';
 
 const TITLES = {
   buildings: 'Buildings',
@@ -43,7 +44,7 @@ function buttonWithIcon(className, iconName, label) {
 
 export function createInfoPanel({
   panel, titleEl, bodyEl, closeButton, apiBase, groups,
-  onOpenChange, onSectionChange, onBuildingSelected, onAskAgila,
+  onOpenChange, onSectionChange, onBuildingSelected, onAskAgila, onAskTrendingQuestion,
 }) {
   let isOpen = false;
   let listSection = 'buildings';   // which list "Back" returns to
@@ -112,7 +113,7 @@ export function createInfoPanel({
     setOpen(true);
     onSectionChange?.(section);
 
-    if (section === 'help') { showHelp(); return; }
+    if (section === 'help') { showHelp(id); return; }
 
     show(TITLES[section], el('p', 'note', 'Loading…'));
     try {
@@ -154,13 +155,17 @@ export function createInfoPanel({
     }
   }
 
-  function showHelp() {
+  function showHelp(id) {
     const steps = el('div', 'help-steps');
     steps.append(
       el('p', undefined, 'Tap a building on the map to see what is inside.'),
       el('p', undefined, 'Drag to turn the map. Pinch, or use the plus and minus buttons, to zoom.'),
       el('p', undefined, 'Tap the chat button and ask AGILA where something is.'),
     );
+    const trendingSection = el('section');
+    trendingSection.append(el('h3', 'section-title', 'Trending questions'));
+    const trendingList = el('div');
+    trendingSection.append(trendingList);
     const keyboard = el('div', 'kbd-only');
     const specs = el('dl', 'specs');
     for (const [label, key] of [['Search buildings', '/'], ['Close chat or panel', 'Esc']]) {
@@ -175,7 +180,37 @@ export function createInfoPanel({
     pose.src = config.poses.help;
     pose.alt = '';                      // decorative
     pose.width = pose.height = 160;
-    show(TITLES.help, pose, steps, keyboard);
+    show(TITLES.help, pose, steps, trendingSection, keyboard);
+    loadTrendingQuestions(trendingList, id);
+  }
+
+  async function loadTrendingQuestions(container, id, refresh = false) {
+    container.replaceChildren(el('p', 'note', 'Loading trending questions…'));
+    try {
+      const questions = await getTrendingQuestions({ refresh });
+      if (id !== renderId) return;
+      if (!questions.length) {
+        container.replaceChildren(el('p', 'note', 'No trending questions available yet.'));
+        return;
+      }
+
+      const chips = el('div', 'chips');
+      for (const question of questions) {
+        const button = el('button', 'chip', question);
+        button.type = 'button';
+        button.addEventListener('click', () => onAskTrendingQuestion?.(question));
+        chips.append(button);
+      }
+      container.replaceChildren(chips);
+    } catch (error) {
+      if (id !== renderId) return;
+      console.error('Could not load trending questions:', error);
+      container.replaceChildren(
+        errorNote("Couldn't load trending questions.", () =>
+          loadTrendingQuestions(container, id, true)
+        )
+      );
+    }
   }
 
   // --- building detail -------------------------------------------------------------------
@@ -187,11 +222,14 @@ export function createInfoPanel({
     const directoryContainer = el('div', 'building__directory');
     const fallbackRooms = (building.rooms ?? []).map((room) => ({
       floor: '',
-      name: room.purpose
-        ? `Room ${room.room_number} — ${room.purpose}`
-        : `Room ${room.room_number}`,
+      name: room.purpose ? `Room ${room.room_number} — ${room.purpose}` : `Room ${room.room_number}`,
     }));
-    renderBuildingDirectorySections(directoryContainer, building.name, fallbackRooms);
+    renderBuildingDirectorySections(
+      directoryContainer,
+      building.directory_offices,
+      building.directory_rooms,
+      fallbackRooms,
+    );
 
     const actions = el('div', 'building__actions');
     const ask = buttonWithIcon('btn btn--solid', 'message-circle', 'Ask AGILA about this building');

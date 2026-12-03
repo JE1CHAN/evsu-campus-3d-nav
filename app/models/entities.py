@@ -27,6 +27,16 @@ class Building(Base):
         cascade="all, delete-orphan",
         order_by="Room.room_number",
     )
+    directory_rooms: Mapped[list["BuildingDirectoryRoom"]] = relationship(
+        back_populates="building",
+        cascade="all, delete-orphan",
+        order_by="BuildingDirectoryRoom.sort_order",
+    )
+    directory_offices: Mapped[list["BuildingDirectoryOffice"]] = relationship(
+        back_populates="building",
+        cascade="all, delete-orphan",
+        order_by="BuildingDirectoryOffice.sort_order",
+    )
     events: Mapped[list["CampusEvent"]] = relationship(back_populates="building")
     offices: Mapped[list["CampusOffice"]] = relationship(back_populates="building")
 
@@ -120,6 +130,56 @@ class Room(Base):
 
     building: Mapped[Building] = relationship(back_populates="rooms")
     faculty: Mapped[list["Faculty"]] = relationship(back_populates="room")
+
+
+class BuildingDirectoryRoom(Base):
+    __tablename__ = "building_directory_rooms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    building_id: Mapped[int] = mapped_column(
+        ForeignKey("buildings.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(255))
+    floor: Mapped[str] = mapped_column(String(60), default="")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    building: Mapped[Building] = relationship(back_populates="directory_rooms")
+
+
+class BuildingDirectoryOffice(Base):
+    __tablename__ = "building_directory_offices"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    building_id: Mapped[int] = mapped_column(
+        ForeignKey("buildings.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    floor: Mapped[str] = mapped_column(String(60), default="")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    building: Mapped[Building] = relationship(back_populates="directory_offices")
+    staff: Mapped[list["BuildingDirectoryStaff"]] = relationship(
+        back_populates="office",
+        cascade="all, delete-orphan",
+        order_by="BuildingDirectoryStaff.sort_order",
+    )
+
+
+class BuildingDirectoryStaff(Base):
+    __tablename__ = "building_directory_staff"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    office_id: Mapped[str] = mapped_column(
+        ForeignKey("building_directory_offices.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    rank: Mapped[str | None] = mapped_column("staff_rank", String(120))
+    position: Mapped[str | None] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(254))
+    avatar: Mapped[str | None] = mapped_column(String(500))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+    office: Mapped[BuildingDirectoryOffice] = relationship(back_populates="staff")
 
 
 class Faculty(Base):
