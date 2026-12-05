@@ -1,0 +1,627 @@
+"""Staff API for editing events, rooms, buildings, and campus services."""
+import json
+import logging
+import re
+from typing import NoReturn
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import Settings, get_settings
+from app.database import get_db
+from app.models.entities import (
+    Building,
+    BuildingDirectoryOffice,
+    BuildingDirectoryRoom,
+    BuildingDirectoryStaff,
+    CampusOffice,
+    CampusEvent,
+    OfficeService,
+    Room,
+)
+from app.schemas.admin import (
+    BuildingAdminOut,
+    BuildingPatch,
+    DirectoryOfficeAdminOut,
+    DirectoryOfficeIn,
+    DirectoryOfficePatch,
+    DirectoryRoomAdminOut,
+    DirectoryRoomIn,
+    DirectoryRoomPatch,
+    DirectoryStaffAdminOut,
+    DirectoryStaffIn,
+    DirectoryStaffPatch,
+    EventAdminOut,
+    EventIn,
+    LoginIn,
+    RoomAdminOut,
+    RoomIn,
+    RoomPatch,
+    ServiceAdminIn,
+    ServiceAdminOut,
+    ServiceOfficeAdminOut,
+)
+from app.routers import admin_auth as auth
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/admin", tags=["admin"])
+guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
+
+
+def problem(status: int, message: str, field: str | None = None) -> HTTPException:
+    return HTTPException(status, {"message": message, "field": field})
+
+
+def _missing(what: str) -> NoReturn:
+    raise problem(404, f"{what} not found. It may have been removed; reload the page.")
+
+
+def _service_requirements(service: OfficeService) -> list[str]:
+    try:
+        requirements = json.loads(service.requirements_json)
+    except (TypeError, json.JSONDecodeError):
+        requirements = None
+    if not isinstance(requirements, list) or not all(
+        isinstance(item, str) for item in requirements
+    ):
+        logger.error("Invalid stored service requirements: office_service:%s", service.id)
+        raise problem(
+            500,
+            "Stored service requirements are invalid. Please contact an administrator.",
+        )
+    return requirements
+
+
+def _service_out(service: OfficeService) -> ServiceAdminOut:
+    return ServiceAdminOut(
+        id=service.id,
+        office_id=service.office_id,
+        title=service.title,
+        description=service.description,
+        requirements=_service_requirements(service),
+        processing_time=service.processing_time,
+        fee_note=service.fee_note,
+    )
+
+
+@guarded.get("/services", response_model=list[ServiceOfficeAdminOut])
+def list_admin_services(db: Session = Depends(get_db)) -> list[ServiceOfficeAdminOut]:
+    offices = db.scalars(
+        select(CampusOffice)
+        .options(selectinload(CampusOffice.services))
+        .order_by(CampusOffice.sort_order, CampusOffice.name)
+    )
+    return [
+        ServiceOfficeAdminOut(
+            id=office.id,
+            name=office.name,
+            services=[_service_out(service) for service in office.services],
+        )
+        for office in offices
+    ]
+
+
+@guarded.post(
+    "/services/offices/{office_id}/services",
+    response_model=ServiceAdminOut,
+    status_code=201,
+)
+def add_admin_service(
+    office_id: int, body: ServiceAdminIn, db: Session = Depends(get_db)
+) -> ServiceAdminOut:
+    office = db.get(CampusOffice, office_id)
+    if not office:
+        _missing("Office")
+    current_order = db.scalar(
+        select(func.max(OfficeService.sort_order)).where(
+            OfficeService.office_id == office_id
+        )
+    ) or 0
+    service = OfficeService(
+        office_id=office_id,
+        title=body.title,
+        description=body.description,
+        requirements_json=json.dumps(body.requirements),
+        processing_time=body.processing_time,
+        fee_note=body.fee_note,
+        sort_order=current_order + 1,
+    )
+    db.add(service)
+    db.commit()
+    db.refresh(service)
+    return _service_out(service)
+
+
+@guarded.put("/services/{service_id}", response_model=ServiceAdminOut)
+def edit_admin_service(
+    service_id: int, body: ServiceAdminIn, db: Session = Depends(get_db)
+) -> ServiceAdminOut:
+    service = db.get(OfficeService, service_id)
+    if not service:
+        _missing("Service")
+    service.title = body.title
+    service.description = body.description
+    service.requirements_json = json.dumps(body.requirements)
+    service.processing_time = body.processing_time
+    service.fee_note = body.fee_note
+    db.commit()
+    db.refresh(service)
+    return _service_out(service)
+
+
+@router.post("/login")
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, bool]:
+    if not settings.admin_password:
+        raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
+    ip = request.client.host if request.client else "?"
+    if auth.too_many_fails(ip):
+        raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "password")
+    if not auth.password_ok(settings, body.password):
+        auth.record_fail(ip)
+        raise problem(401, "That password is not right.", "password")
+    auth.clear_fails(ip)
+    response.set_cookie(
+        auth.COOKIE,
+        auth.make_token(settings),
+        max_age=settings.admin_session_hours * 3600,
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+    return {"ok": True}
+
+
+@router.post("/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(auth.COOKIE, path="/")
+    return {"ok": True}
+
+
+@guarded.get("/me")
+def me() -> dict[str, bool]:
+    return {"ok": True}
+
+
+def _building_out(db: Session, building: Building) -> BuildingAdminOut:
+    count = db.scalar(select(func.count(Room.id)).where(Room.building_id == building.id)) or 0
+    return BuildingAdminOut(
+        id=building.id,
+        name=building.name,
+        spline_object_name=building.spline_object_name,
+        description=building.description,
+        room_count=count,
+    )
+
+
+@guarded.get("/buildings", response_model=list[BuildingAdminOut])
+def list_buildings(db: Session = Depends(get_db)) -> list[BuildingAdminOut]:
+    counts = dict(
+        db.execute(
+            select(Room.building_id, func.count(Room.id)).group_by(Room.building_id)
+        ).all()
+    )
+    return [
+        BuildingAdminOut(
+            id=building.id,
+            name=building.name,
+            spline_object_name=building.spline_object_name,
+            description=building.description,
+            room_count=counts.get(building.id, 0),
+        )
+        for building in db.scalars(select(Building).order_by(Building.name))
+    ]
+
+
+@guarded.patch("/buildings/{building_id}", response_model=BuildingAdminOut)
+def edit_building(
+    building_id: int, body: BuildingPatch, db: Session = Depends(get_db)
+) -> BuildingAdminOut:
+    building = db.get(Building, building_id)
+    if not building:
+        _missing("Building")
+    data = body.model_dump(exclude_unset=True)
+    if "name" in data:
+        if not data["name"]:
+            raise problem(422, "A building needs a name.", "name")
+        clash = db.scalar(
+            select(Building.id).where(
+                Building.name == data["name"], Building.id != building.id
+            )
+        )
+        if clash:
+            raise problem(409, "Another building already has that name.", "name")
+        building.name = data["name"]
+    if "description" in data:
+        building.description = data["description"]
+    db.commit()
+    return _building_out(db, building)
+
+
+def _room_out(room: Room) -> RoomAdminOut:
+    return RoomAdminOut(
+        id=room.id,
+        building_id=room.building_id,
+        building_name=room.building.name,
+        room_number=room.room_number,
+        purpose=room.purpose,
+        faculty=[person.name for person in room.faculty],
+    )
+
+
+def _check_room(db: Session, building_id: int, number: str, room_id: int | None) -> None:
+    if not db.get(Building, building_id):
+        raise problem(422, "Choose a building.", "building_id")
+    clash = db.scalar(
+        select(Room.id).where(
+            Room.building_id == building_id,
+            Room.room_number == number,
+            Room.id != (room_id or 0),
+        )
+    )
+    if clash:
+        raise problem(
+            409,
+            "That building already has a room with this number. Use a different number.",
+            "room_number",
+        )
+
+
+@guarded.get("/rooms", response_model=list[RoomAdminOut])
+def list_rooms(
+    building_id: int | None = None, db: Session = Depends(get_db)
+) -> list[RoomAdminOut]:
+    statement = (
+        select(Room)
+        .options(selectinload(Room.building), selectinload(Room.faculty))
+        .join(Building)
+    )
+    if building_id is not None:
+        statement = statement.where(Room.building_id == building_id)
+    rooms = db.scalars(statement.order_by(Building.name, Room.room_number))
+    return [_room_out(room) for room in rooms]
+
+
+@guarded.post("/rooms", response_model=RoomAdminOut, status_code=201)
+def add_room(body: RoomIn, db: Session = Depends(get_db)) -> RoomAdminOut:
+    _check_room(db, body.building_id, body.room_number, None)
+    room = Room(**body.model_dump())
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return _room_out(room)
+
+
+@guarded.patch("/rooms/{room_id}", response_model=RoomAdminOut)
+def edit_room(room_id: int, body: RoomPatch, db: Session = Depends(get_db)) -> RoomAdminOut:
+    room = db.get(Room, room_id)
+    if not room:
+        _missing("Room")
+    data = body.model_dump(exclude_unset=True)
+    building_id = data.get("building_id") or room.building_id
+    number = data.get("room_number") or room.room_number
+    _check_room(db, building_id, number, room.id)
+    room.building_id = building_id
+    room.room_number = number
+    if "purpose" in data:
+        room.purpose = data["purpose"]
+    db.commit()
+    db.refresh(room)
+    return _room_out(room)
+
+
+@guarded.delete("/rooms/{room_id}", status_code=204)
+def delete_room(room_id: int, db: Session = Depends(get_db)) -> None:
+    room = db.get(Room, room_id)
+    if not room:
+        _missing("Room")
+    db.delete(room)
+    db.commit()
+
+
+def _directory_room_out(room: BuildingDirectoryRoom) -> DirectoryRoomAdminOut:
+    return DirectoryRoomAdminOut(
+        id=room.id,
+        building_id=room.building_id,
+        building_name=room.building.name,
+        name=room.name,
+        floor=room.floor,
+        sort_order=room.sort_order,
+    )
+
+
+@guarded.get("/directory/rooms", response_model=list[DirectoryRoomAdminOut])
+def list_directory_rooms(
+    building_id: int | None = None, db: Session = Depends(get_db)
+) -> list[DirectoryRoomAdminOut]:
+    statement = (
+        select(BuildingDirectoryRoom)
+        .options(selectinload(BuildingDirectoryRoom.building))
+        .join(Building)
+    )
+    if building_id is not None:
+        statement = statement.where(BuildingDirectoryRoom.building_id == building_id)
+    rooms = db.scalars(
+        statement.order_by(
+            Building.name,
+            BuildingDirectoryRoom.sort_order,
+            BuildingDirectoryRoom.name,
+        )
+    )
+    return [_directory_room_out(room) for room in rooms]
+
+
+@guarded.post(
+    "/directory/rooms", response_model=DirectoryRoomAdminOut, status_code=201
+)
+def add_directory_room(
+    body: DirectoryRoomIn, db: Session = Depends(get_db)
+) -> DirectoryRoomAdminOut:
+    _check_event_building(db, body.building_id)
+    room = BuildingDirectoryRoom(**body.model_dump())
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return _directory_room_out(room)
+
+
+@guarded.patch(
+    "/directory/rooms/{room_id}", response_model=DirectoryRoomAdminOut
+)
+def edit_directory_room(
+    room_id: int, body: DirectoryRoomPatch, db: Session = Depends(get_db)
+) -> DirectoryRoomAdminOut:
+    room = db.get(BuildingDirectoryRoom, room_id)
+    if not room:
+        _missing("Kiosk directory room")
+    data = body.model_dump(exclude_unset=True)
+    if data.get("building_id") is not None:
+        _check_event_building(db, data["building_id"])
+    for key, value in data.items():
+        if value is not None:
+            setattr(room, key, value)
+    db.commit()
+    db.refresh(room)
+    return _directory_room_out(room)
+
+
+@guarded.delete("/directory/rooms/{room_id}", status_code=204)
+def delete_directory_room(room_id: int, db: Session = Depends(get_db)) -> None:
+    room = db.get(BuildingDirectoryRoom, room_id)
+    if not room:
+        _missing("Kiosk directory room")
+    db.delete(room)
+    db.commit()
+
+
+def _directory_staff_out(staff: BuildingDirectoryStaff) -> DirectoryStaffAdminOut:
+    return DirectoryStaffAdminOut(
+        id=staff.id,
+        name=staff.name,
+        rank=staff.rank,
+        position=staff.position,
+        email=staff.email,
+        avatar=staff.avatar,
+        sort_order=staff.sort_order,
+    )
+
+
+def _directory_office_out(office: BuildingDirectoryOffice) -> DirectoryOfficeAdminOut:
+    return DirectoryOfficeAdminOut(
+        id=office.id,
+        building_id=office.building_id,
+        building_name=office.building.name,
+        name=office.name,
+        floor=office.floor,
+        sort_order=office.sort_order,
+        staff=[_directory_staff_out(member) for member in office.staff],
+    )
+
+
+@guarded.get("/directory/offices", response_model=list[DirectoryOfficeAdminOut])
+def list_directory_offices(
+    building_id: int | None = None, db: Session = Depends(get_db)
+) -> list[DirectoryOfficeAdminOut]:
+    statement = (
+        select(BuildingDirectoryOffice)
+        .options(
+            selectinload(BuildingDirectoryOffice.building),
+            selectinload(BuildingDirectoryOffice.staff),
+        )
+        .join(Building)
+    )
+    if building_id is not None:
+        statement = statement.where(BuildingDirectoryOffice.building_id == building_id)
+    offices = db.scalars(
+        statement.order_by(
+            Building.name,
+            BuildingDirectoryOffice.sort_order,
+            BuildingDirectoryOffice.name,
+        )
+    )
+    return [_directory_office_out(office) for office in offices]
+
+
+def _new_directory_office_id(name: str, building_id: int) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
+    if not slug:
+        raise problem(422, "Enter an office name containing letters or numbers.", "name")
+    suffix = f"-{building_id}"
+    return f"{slug[:64 - len(suffix)].rstrip('-')}{suffix}"
+
+
+@guarded.post(
+    "/directory/offices", response_model=DirectoryOfficeAdminOut, status_code=201
+)
+def add_directory_office(
+    body: DirectoryOfficeIn, db: Session = Depends(get_db)
+) -> DirectoryOfficeAdminOut:
+    _check_event_building(db, body.building_id)
+    office_id = _new_directory_office_id(body.name, body.building_id)
+    if db.get(BuildingDirectoryOffice, office_id):
+        raise problem(
+            409,
+            "An office with this name already exists in this building.",
+            "name",
+        )
+    office = BuildingDirectoryOffice(id=office_id, **body.model_dump())
+    db.add(office)
+    db.commit()
+    db.refresh(office)
+    return _directory_office_out(office)
+
+
+@guarded.patch(
+    "/directory/offices/{office_id}", response_model=DirectoryOfficeAdminOut
+)
+def edit_directory_office(
+    office_id: str, body: DirectoryOfficePatch, db: Session = Depends(get_db)
+) -> DirectoryOfficeAdminOut:
+    office = db.get(BuildingDirectoryOffice, office_id)
+    if not office:
+        _missing("Kiosk directory office")
+    data = body.model_dump(exclude_unset=True)
+    if data.get("building_id") is not None:
+        _check_event_building(db, data["building_id"])
+    for key, value in data.items():
+        if value is not None:
+            setattr(office, key, value)
+    db.commit()
+    db.refresh(office)
+    return _directory_office_out(office)
+
+
+@guarded.delete("/directory/offices/{office_id}", status_code=204)
+def delete_directory_office(office_id: str, db: Session = Depends(get_db)) -> None:
+    office = db.get(BuildingDirectoryOffice, office_id)
+    if not office:
+        _missing("Kiosk directory office")
+    db.delete(office)
+    db.commit()
+
+
+@guarded.post(
+    "/directory/offices/{office_id}/staff",
+    response_model=DirectoryStaffAdminOut,
+    status_code=201,
+)
+def add_directory_staff(
+    office_id: str, body: DirectoryStaffIn, db: Session = Depends(get_db)
+) -> DirectoryStaffAdminOut:
+    if not db.get(BuildingDirectoryOffice, office_id):
+        _missing("Kiosk directory office")
+    staff = BuildingDirectoryStaff(office_id=office_id, **body.model_dump())
+    db.add(staff)
+    db.commit()
+    db.refresh(staff)
+    return _directory_staff_out(staff)
+
+
+@guarded.patch("/directory/staff/{staff_id}", response_model=DirectoryStaffAdminOut)
+def edit_directory_staff(
+    staff_id: int, body: DirectoryStaffPatch, db: Session = Depends(get_db)
+) -> DirectoryStaffAdminOut:
+    staff = db.get(BuildingDirectoryStaff, staff_id)
+    if not staff:
+        _missing("Kiosk directory staff member")
+    for key, value in body.model_dump(exclude_unset=True).items():
+        if value is not None or key in {"rank", "position", "email", "avatar"}:
+            setattr(staff, key, value)
+    db.commit()
+    db.refresh(staff)
+    return _directory_staff_out(staff)
+
+
+@guarded.delete("/directory/staff/{staff_id}", status_code=204)
+def delete_directory_staff(staff_id: int, db: Session = Depends(get_db)) -> None:
+    staff = db.get(BuildingDirectoryStaff, staff_id)
+    if not staff:
+        _missing("Kiosk directory staff member")
+    db.delete(staff)
+    db.commit()
+
+
+def _check_event_building(db: Session, building_id: int | None) -> None:
+    if building_id is not None and not db.get(Building, building_id):
+        raise problem(422, "That building no longer exists.", "building_id")
+
+
+def _event_out(event: CampusEvent) -> EventAdminOut:
+    return EventAdminOut(
+        id=event.id,
+        title=event.title,
+        category=event.category,
+        description=event.description,
+        location_text=event.venue_label,
+        starts_at=event.starts_at,
+        ends_at=event.ends_at,
+        building_id=event.building_id,
+        building_name=event.building.name if event.building else None,
+        organizer=event.organizer,
+        status=event.status,
+        is_published=event.is_published,
+    )
+
+
+def _event_values(body: EventIn) -> dict:
+    values = body.model_dump()
+    values["venue_label"] = values.pop("location_text") or "Campus Venue TBA"
+    return values
+
+
+def _editable_event(db: Session, event_id: int) -> CampusEvent:
+    event = db.get(CampusEvent, event_id)
+    if not event or event.source != "local":
+        _missing("Local event")
+    return event
+
+
+@guarded.get("/events", response_model=list[EventAdminOut])
+def list_events(db: Session = Depends(get_db)) -> list[EventAdminOut]:
+    statement = (
+        select(CampusEvent)
+        .options(selectinload(CampusEvent.building))
+        .where(CampusEvent.source == "local")
+        .order_by(CampusEvent.starts_at.desc())
+        .limit(300)
+    )
+    return [_event_out(event) for event in db.scalars(statement)]
+
+
+@guarded.post("/events", response_model=EventAdminOut, status_code=201)
+def add_event(body: EventIn, db: Session = Depends(get_db)) -> EventAdminOut:
+    _check_event_building(db, body.building_id)
+    event = CampusEvent(**_event_values(body), source="local")
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return _event_out(event)
+
+
+@guarded.put("/events/{event_id}", response_model=EventAdminOut)
+def edit_event(
+    event_id: int, body: EventIn, db: Session = Depends(get_db)
+) -> EventAdminOut:
+    event = _editable_event(db, event_id)
+    _check_event_building(db, body.building_id)
+    for key, value in _event_values(body).items():
+        setattr(event, key, value)
+    db.commit()
+    db.refresh(event)
+    return _event_out(event)
+
+
+@guarded.delete("/events/{event_id}", status_code=204)
+def delete_event(event_id: int, db: Session = Depends(get_db)) -> None:
+    event = _editable_event(db, event_id)
+    db.delete(event)
+    db.commit()
+
+
+router.include_router(guarded)

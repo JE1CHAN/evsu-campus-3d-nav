@@ -1,0 +1,321 @@
+"""Staff admin API tests using the in-memory SQLite fixture from test_api."""
+from datetime import datetime
+
+import pytest
+
+from app.config import Settings, get_settings
+from app.main import app
+from app.models.entities import (
+    Building,
+    BuildingDirectoryStaff,
+    CampusEvent,
+    Faculty,
+    Room,
+)
+from app.routers import admin_auth
+from tests.test_api import TestSession, client  # noqa: F401
+
+
+@pytest.fixture()
+def admin(client):
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_password="correct horse battery"
+    )
+    admin_auth._fails.clear()
+    response = client.post(
+        "/api/admin/login", json={"password": "correct horse battery"}
+    )
+    assert response.status_code == 200
+    yield client
+    app.dependency_overrides.pop(get_settings, None)
+    admin_auth._fails.clear()
+
+
+def test_admin_is_disabled_without_password(client):
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_password="")
+    assert client.get("/api/admin/me").status_code == 503
+    assert client.post("/api/admin/login", json={"password": "x"}).status_code == 503
+    app.dependency_overrides.pop(get_settings, None)
+
+
+def test_admin_page_and_assets_are_served(client):
+    page = client.get("/admin/")
+    assert page.status_code == 200
+    assert "Campus admin" in page.text
+    assert '../assets/agila_favicon.png' in page.text
+    assert page.text.count('href="../"') == 2
+    assert '<a class="btn login__kiosk" href="../">' in page.text
+    assert '<a class="btn btn--bar" href="../" aria-label="Back to kiosk">' in page.text
+    assert client.get("/admin/admin.js").status_code == 200
+    assert client.get("/admin/admin.css").status_code == 200
+    assert client.get("/assets/agila_favicon.png").status_code == 200
+
+
+def test_login_is_required_and_lockout_applies(client):
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_password="secret")
+    admin_auth._fails.clear()
+    assert client.get("/api/admin/rooms").status_code == 401
+    assert client.get("/api/admin/services").status_code == 401
+    for _ in range(admin_auth.MAX_FAILS):
+        assert client.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
+    assert client.post("/api/admin/login", json={"password": "secret"}).status_code == 429
+    admin_auth._fails.clear()
+    app.dependency_overrides.pop(get_settings, None)
+
+
+def test_signed_admin_tokens_reject_tampering_and_expiration():
+    settings = Settings(admin_password="secret")
+    token = admin_auth.make_token(settings, now=100)
+    assert admin_auth.token_valid(settings, token, now=101)
+    assert not admin_auth.token_valid(settings, token + "0", now=101)
+    assert not admin_auth.token_valid(settings, token, now=100 + 8 * 3600)
+
+
+def test_event_crud_and_hidden_events_stay_off_public_feed(admin):
+    building = admin.get("/api/admin/buildings").json()[0]
+    payload = {
+        "title": "  Foundation Day  ",
+        "category": "announcement",
+        "starts_at": "2099-01-05T09:00:00",
+        "ends_at": "2099-01-05T17:00:00",
+        "building_id": building["id"],
+        "description": "",
+        "location_text": "Main Hall",
+        "organizer": "SASO",
+        "status": "confirmed",
+    }
+    response = admin.post("/api/admin/events", json=payload)
+    assert response.status_code == 201
+    event = response.json()
+    assert event["title"] == "Foundation Day"
+    assert event["description"] is None
+    assert event["building_name"] == building["name"]
+    assert event["category"] == "announcement"
+
+    public_items = admin.get("/api/events").json()["items"]
+    assert f"local-{event['id']}" in [item["id"] for item in public_items]
+
+    payload["is_published"] = False
+    assert admin.put(f"/api/admin/events/{event['id']}", json=payload).status_code == 200
+    public_items = admin.get("/api/events").json()["items"]
+    assert f"local-{event['id']}" not in [item["id"] for item in public_items]
+    assert event["id"] in [item["id"] for item in admin.get("/api/admin/events").json()]
+
+    assert admin.delete(f"/api/admin/events/{event['id']}").status_code == 204
+    assert admin.delete(f"/api/admin/events/{event['id']}").status_code == 404
+
+
+def test_event_validation_checks_title_dates_and_building(admin):
+    base = {"title": "Event", "starts_at": "2099-01-05T09:00:00"}
+    assert admin.post("/api/admin/events", json={**base, "title": "  "}).status_code == 422
+    assert admin.post(
+        "/api/admin/events",
+        json={**base, "ends_at": "2099-01-04T09:00:00"},
+    ).status_code == 422
+    assert admin.post("/api/admin/events", json={**base, "building_id": 999}).status_code == 422
+
+
+def test_services_and_requirements_can_be_edited_and_added(admin):
+    offices = admin.get("/api/admin/services").json()
+    office = offices[0]
+    service = office["services"][0]
+    updated = {
+        "title": "  Transcript of Records  ",
+        "description": "  Request an official transcript.  ",
+        "requirements": ["  Student ID  ", "Request form", "Proof of payment"],
+        "processing_time": "2-4 working days",
+        "fee_note": "Pay at Cashier",
+    }
+
+    response = admin.put(f"/api/admin/services/{service['id']}", json=updated)
+    assert response.status_code == 200
+    assert response.json()["title"] == "Transcript of Records"
+    assert response.json()["requirements"] == [
+        "Student ID",
+        "Request form",
+        "Proof of payment",
+    ]
+
+    added = admin.post(
+        f"/api/admin/services/offices/{office['id']}/services",
+        json={
+            "title": "Certificate request",
+            "requirements": ["Student ID", "Request form"],
+        },
+    )
+    assert added.status_code == 201
+    assert added.json()["office_id"] == office["id"]
+
+    public_office = admin.get("/api/services").json()["offices"][0]
+    public_services = {item["title"]: item for item in public_office["services"]}
+    assert public_services["Transcript of Records"]["requirements"] == [
+        "Student ID",
+        "Request form",
+        "Proof of payment",
+    ]
+    assert public_services["Certificate request"]["requirements"] == [
+        "Student ID",
+        "Request form",
+    ]
+
+    invalid = admin.post(
+        f"/api/admin/services/offices/{office['id']}/services",
+        json={"title": "  ", "requirements": ["Student ID"]},
+    )
+    assert invalid.status_code == 422
+
+
+def test_room_transfer_keeps_faculty_and_rejects_number_collision(admin):
+    with TestSession() as db:
+        other = Building(name="Admin Building", spline_object_name="building_admin")
+        db.add(other)
+        db.commit()
+        other_id = other.id
+
+    office = next(
+        room
+        for room in admin.get("/api/admin/rooms").json()
+        if room["room_number"] == "201"
+    )
+    assert office["faculty"] == ["Prof. Sample One"]
+
+    response = admin.patch(
+        f"/api/admin/rooms/{office['id']}", json={"building_id": other_id}
+    )
+    assert response.status_code == 200
+    assert response.json()["building_name"] == "Admin Building"
+    detail = admin.get(f"/api/buildings/{other_id}").json()
+    assert detail["rooms"][0]["faculty"][0]["name"] == "Prof. Sample One"
+
+    with TestSession() as db:
+        db.add(Room(building_id=other_id, room_number="301"))
+        db.commit()
+    collision = admin.patch(
+        f"/api/admin/rooms/{office['id']}",
+        json={"building_id": other_id, "room_number": "301"},
+    )
+    assert collision.status_code == 409
+    assert collision.json()["detail"]["field"] == "room_number"
+
+
+def test_room_delete_unassigns_faculty_without_deleting_them(admin):
+    office = next(
+        room
+        for room in admin.get("/api/admin/rooms").json()
+        if room["room_number"] == "201"
+    )
+    assert admin.delete(f"/api/admin/rooms/{office['id']}").status_code == 204
+    with TestSession() as db:
+        faculty = db.query(Faculty).one()
+        assert faculty.room_id is None
+
+
+def test_kiosk_directory_admin_updates_the_building_panel_and_keeps_room_records(admin):
+    directory_room = admin.get("/api/admin/directory/rooms").json()[0]
+    directory_office = admin.get("/api/admin/directory/offices").json()[0]
+    physical_rooms = admin.get("/api/admin/rooms").json()
+    assert directory_room["name"] == "ITB 203 - Computer Laboratory"
+    assert directory_office["staff"][0]["name"] == "ENGR. SAMPLE"
+
+    updated_room = admin.patch(
+        f"/api/admin/directory/rooms/{directory_room['id']}",
+        json={"name": "ITB 203 - Computer Lab", "floor": "2nd Floor"},
+    )
+    assert updated_room.status_code == 200
+    added_room = admin.post(
+        "/api/admin/directory/rooms",
+        json={
+            "building_id": directory_room["building_id"],
+            "name": "Learning Commons",
+            "floor": "3rd Floor",
+            "sort_order": 2,
+        },
+    )
+    assert added_room.status_code == 201
+
+    staff_id = directory_office["staff"][0]["id"]
+    assert admin.patch(
+        f"/api/admin/directory/staff/{staff_id}",
+        json={"name": "ENGR. UPDATED", "position": "Department Head"},
+    ).status_code == 200
+    added_office = admin.post(
+        "/api/admin/directory/offices",
+        json={
+            "building_id": directory_office["building_id"],
+            "name": "Registrar Annex",
+            "floor": "Ground Floor",
+            "sort_order": 2,
+        },
+    )
+    assert added_office.status_code == 201
+    assert added_office.json()["id"] == f"registrar-annex-{directory_office['building_id']}"
+    added_staff = admin.post(
+        f"/api/admin/directory/offices/{added_office.json()['id']}/staff",
+        json={"name": "Staff Member", "rank": "Clerk", "sort_order": 1},
+    )
+    assert added_staff.status_code == 201
+
+    detail = admin.get("/api/buildings/by-object/building_it").json()
+    assert [room["name"] for room in detail["directory_rooms"]] == [
+        "ITB 203 - Computer Lab",
+        "Learning Commons",
+    ]
+    offices = {office["name"]: office for office in detail["directory_offices"]}
+    assert offices["IT Faculty Office"]["staff"][0]["name"] == "ENGR. UPDATED"
+    assert offices["Registrar Annex"]["staff"][0]["name"] == "Staff Member"
+    assert {room["room_number"] for room in physical_rooms} == {"101", "201"}
+
+    assert admin.delete(
+        f"/api/admin/directory/offices/{added_office.json()['id']}"
+    ).status_code == 204
+    assert admin.delete(
+        f"/api/admin/directory/rooms/{added_room.json()['id']}"
+    ).status_code == 204
+    with TestSession() as db:
+        assert db.query(BuildingDirectoryStaff).filter_by(
+            office_id=added_office.json()["id"]
+        ).count() == 0
+    detail = admin.get("/api/buildings/by-object/building_it").json()
+    assert "Learning Commons" not in [room["name"] for room in detail["directory_rooms"]]
+    assert "Registrar Annex" not in [office["name"] for office in detail["directory_offices"]]
+
+
+def test_building_rename_preserves_map_object_name_and_rejects_duplicate(admin):
+    building = admin.get("/api/admin/buildings").json()[0]
+    response = admin.patch(
+        f"/api/admin/buildings/{building['id']}",
+        json={"name": "College of Computing", "spline_object_name": "changed"},
+    )
+    assert response.status_code == 200
+    assert response.json()["spline_object_name"] == "building_it"
+    assert admin.get("/api/buildings/by-object/building_it").json()["name"] == "College of Computing"
+
+    with TestSession() as db:
+        db.add(Building(name="Library", spline_object_name="building_library"))
+        db.commit()
+    collision = admin.patch(
+        f"/api/admin/buildings/{building['id']}", json={"name": "Library"}
+    )
+    assert collision.status_code == 409
+    assert admin.patch(
+        f"/api/admin/buildings/{building['id']}", json={"name": " "}
+    ).status_code == 422
+
+
+def test_nonlocal_events_cannot_be_edited_from_admin(admin):
+    with TestSession() as db:
+        event = CampusEvent(
+            title="Calendar event",
+            category="event",
+            starts_at=datetime(2099, 1, 5, 9),
+            venue_label="Campus",
+            source="ical",
+            external_id="calendar-event",
+        )
+        db.add(event)
+        db.commit()
+        event_id = event.id
+    assert admin.put(
+        f"/api/admin/events/{event_id}",
+        json={"title": "Changed", "starts_at": "2099-01-05T09:00:00"},
+    ).status_code == 404

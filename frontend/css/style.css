@@ -623,6 +623,13 @@ button { cursor: pointer; }
 
 .help-steps { display: flex; flex-direction: column; gap: var(--s3); max-width: 40ch; margin-bottom: var(--s6); }
 
+/* ---------- credits ---------- */
+.credits > p,
+.credits__section > p { max-width: 40ch; }
+.credits__project { font-size: var(--text-xl); }
+.credits__names { margin: 0; padding-left: var(--s4); list-style: disc; }
+.credits__back { margin-top: var(--s2); }
+
 /* =====================================================================
    Chat (AGILA)
    ===================================================================== */

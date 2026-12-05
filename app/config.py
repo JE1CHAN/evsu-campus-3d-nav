@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     chat_provider: Literal["mock", "gemini"] = "mock"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"
+    # Admin page (/admin). Empty keeps the admin API switched off.
+    admin_password: str = ""
+    admin_secret: str = ""
+    admin_session_hours: int = Field(default=8, ge=1, le=168)
     events_source: Literal["local", "google_calendar", "ical"] = "local"
     saso_calendar_confirmed: bool = False
     google_calendar_id: str = ""

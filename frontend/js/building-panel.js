@@ -10,6 +10,7 @@
  */
 import { icon } from './icons.js';
 import { config } from './config.js';
+import { credits } from './credits.js';
 import { renderBuildingDirectorySections } from './building-panel-sections.js';
 import { getTrendingQuestions } from './faq-service.js';
 
@@ -176,12 +177,43 @@ export function createInfoPanel({
       specs.append(row);
     }
     keyboard.append(el('h3', 'section-title', 'Keyboard'), specs);
+    const aboutList = el('ul', 'list');
+    const aboutRow = el('li');
+    const aboutButton = buttonWithIcon('row', 'users', credits.aboutTitle);
+    aboutButton.addEventListener('click', () => showCredits(id));
+    aboutRow.append(aboutButton);
+    aboutList.append(aboutRow);
     const pose = el('img', 'help__pose');
     pose.src = config.poses.help;
     pose.alt = '';                      // decorative
     pose.width = pose.height = 160;
-    show(TITLES.help, pose, steps, trendingSection, keyboard);
+    show(TITLES.help, pose, steps, trendingSection, keyboard, aboutList);
     loadTrendingQuestions(trendingList, id);
+  }
+
+  function showCredits(id) {
+    const content = el('div', 'help-steps credits');
+    content.append(
+      el('h3', 'credits__project', credits.project),
+      el('p', undefined, credits.school),
+    );
+
+    const thanks = el('section', 'credits__section');
+    thanks.append(
+      el('h3', 'section-title', credits.thanksTitle),
+      el('p', undefined, credits.thanks),
+    );
+
+    const builtBy = el('section', 'credits__section');
+    builtBy.append(el('h3', 'section-title', credits.builtByTitle));
+    const names = el('ul', 'credits__names');
+    credits.builtBy.forEach((name) => names.append(el('li', undefined, name)));
+    builtBy.append(names);
+
+    content.append(thanks, builtBy, el('p', 'credits__year', credits.year));
+    const back = buttonWithIcon('btn credits__back', 'chevron-left', credits.backLabel);
+    back.addEventListener('click', () => showHelp(id));
+    show(credits.aboutTitle, content, back);
   }
 
   async function loadTrendingQuestions(container, id, refresh = false) {

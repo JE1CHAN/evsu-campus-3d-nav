@@ -76,10 +76,13 @@ evsu-campus-navigator/
 │   │   ├── chat.py          # Pydantic: ChatRequest / ChatResponse
 │   │   ├── campus.py        # Pydantic: building / room / faculty / FAQ responses
 │   │   ├── events.py        # Pydantic: bulletin feed responses
+│   │   ├── admin.py         # Pydantic: staff editing requests and responses
 │   │   └── services.py      # Pydantic: office directory and guide responses
 │   ├── routers/             # HTTP layer only — thin, no business logic
 │   │   ├── chat.py          # POST /api/chat           (RAG endpoint)
 │   │   ├── buildings.py     # GET  /api/buildings...   (3D map data)
+│   │   ├── admin.py         # password-protected staff editing API
+│   │   ├── admin_auth.py    # signed admin sessions and login lockout
 │   │   ├── events.py        # GET  /api/events         (local / SASO bulletin)
 │   │   ├── services.py      # GET  /api/services       (offices and guides)
 │   │   └── faqs.py          # GET  /api/faqs/trending
@@ -91,6 +94,7 @@ evsu-campus-navigator/
 │       └── trending.py      # TF-IDF + K-Means job (CLI script, run on a schedule)
 ├── database/
 │   ├── schema.sql           # CREATE TABLE statements
+│   ├── admin.sql            # safe migration for existing databases
 │   ├── seed.sql             # sample data
 │   ├── seed_events.sql      # tentative offline bulletin sample
 │   └── seed_services.sql    # office directory, service requirements, and clearance guide
@@ -101,6 +105,7 @@ evsu-campus-navigator/
 │   │   ├── transitions.css
 │   │   ├── events-bulletin.css
 │   │   └── services-directory.css
+│   ├── admin/               # password-protected staff editing page
 │   ├── models/campus.glb    # the 3D campus (PLACEHOLDER boxes until you export the real one)
 │   ├── vendor/              # three.js + loaders + Draco decoder, copied in (works offline)
 │   └── js/
@@ -113,6 +118,7 @@ evsu-campus-navigator/
 ├── tools/inspect_glb.py     # checks size, triangles, building names, DB match of a .glb
 ├── docs/UNITY_TO_WEB_GUIDE.md  # Unity -> Blender -> campus.glb, step by step
 ├── tests/test_api.py
+├── tests/test_admin.py
 ├── requirements.txt
 └── .env.example
 ```
@@ -148,11 +154,22 @@ Full workflow from the seniors' Unity project: `docs/UNITY_TO_WEB_GUIDE.md`.
 The placeholder `campus.glb` is just a few named boxes so you can test the click bridge; replace it.
 The building buttons under the map call the same code path, so they work even without WebGL.
 
+## Credits
+
+**E-KLIK: Knowledge and Location Information Kiosk**
+Eastern Visayas State University, Ormoc Campus — 2026
+
+The 3D campus model builds on the original EVSU 3D model created by Gabriel S. Magdadaro,
+Bermilyn S. Codinera, and Jerwin Jr. P. Pernito, our 4th year BSIT seniors. Used with their
+permission.
+
+Built by Matres, Torres, Opsimar, Jugar, and Ara.
+
 ## Things to verify / decide as a team
 
 - **Sample data is placeholder.** Building, room and faculty names in `seed.sql` are invented. Replace them with real EVSU-OC data.
 - **Gemini model name** is set in `.env` (`GEMINI_MODEL`). Model names change; check the Gemini docs before demo day.
-- **Model credits & permission.** If you reuse the seniors' Unity model or OpenStreetMap-based data, get permission, credit them in the `#credits` footer of `index.html`, and check with your instructor.
+- **Model credits & permission.** The original EVSU campus model is credited in the kiosk's About & credits screen and above. Confirm any additional reused data has permission.
 - **Model size.** Keep `campus.glb` under ~15 MB (the inspector warns you). Slow loading was the problem with the Unity build.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
@@ -183,3 +200,23 @@ The browser code does not change either way.
 ## Kiosk testing
 
 `http://127.0.0.1:8000/?idle=10` resets after 10 s instead of 90 s. `?dev` turns off the kiosk lock-down (text selection, right-click, zoom shortcuts).
+
+## Admin page (`/admin/`)
+
+The staff admin page can add, edit, hide, and delete local events; manage room/faculty records;
+manage the kiosk building-panel directory (rooms, offices, and listed office staff); move entries
+between buildings; and rename buildings or edit their descriptions. Room transfers keep faculty
+assigned to physical rooms. Building names can change without breaking the map because
+`spline_object_name` remains unchanged.
+
+1. For a new database, run `database/schema.sql`. For an existing database, run
+   `database/admin.sql` to add the event visibility column (safe to rerun).
+2. Set `ADMIN_PASSWORD` in `.env` to a long, unique password. The admin API remains disabled
+   when it is empty. `ADMIN_SECRET` is optional; set a random secret to independently sign
+   session cookies. Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).
+3. Start the server and open `http://127.0.0.1:8000/admin/`. The page is not linked from the kiosk.
+
+After five incorrect password attempts from the same IP, login is blocked for five minutes.
+Use HTTPS outside local development so the session cookie is marked secure. The admin edits the
+existing `events` table; when `EVENTS_SOURCE` is set to a remote calendar, local edits are shown
+as the saved fallback rather than changing the remote calendar.

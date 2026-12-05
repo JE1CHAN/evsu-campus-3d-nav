@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Campus admin | EVSU-OC Campus Navigator</title>
+  <link rel="icon" href="../assets/agila_favicon.png" type="image/png" sizes="any">
+  <link rel="preload" href="../vendor/fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../vendor/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<!-- ============ Sign in ============ -->
+<main class="login" id="login" hidden>
+  <div class="login__layout">
+    <div class="login__mascot" id="login-mascot" aria-hidden="true"></div>
+    <form class="login__form" id="login-form" novalidate>
+      <h1>Campus admin</h1>
+      <p class="muted">For SASO and campus staff. Sign in to add events and update rooms.</p>
+      <div class="t-input-wrap field">
+        <label for="login-password">Password</label>
+        <div class="t-input control"><input id="login-password" name="password" type="password" autocomplete="current-password"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <button class="btn btn--solid" type="submit" id="login-submit">Sign in</button>
+      <a class="btn login__kiosk" href="../">
+        <span data-icon="map" data-icon-size="20"></span>Back to kiosk
+      </a>
+      <p class="muted login__off" id="login-off" hidden>The admin page is switched off. Ask the developer to set ADMIN_PASSWORD on the server.</p>
+    </form>
+  </div>
+</main>
+
+<!-- ============ App ============ -->
+<div class="shell" id="shell" hidden>
+  <header class="bar">
+    <h1>Campus admin</h1>
+    <div class="bar__actions">
+      <a class="btn btn--bar" href="../" aria-label="Back to kiosk">
+        <span data-icon="map" data-icon-size="20"></span><span class="bar__back-label">Back to kiosk</span>
+      </a>
+      <button class="btn btn--bar" id="logout" type="button"><span data-icon="log-out" data-icon-size="24"></span>Sign out</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="tabs" role="tablist" aria-label="What to edit">
+      <button class="tab" role="tab" id="tab-events" aria-controls="view" aria-selected="true" data-view="events"><span data-icon="calendar" data-icon-size="24"></span>Events</button>
+      <button class="tab" role="tab" id="tab-rooms" aria-controls="view" aria-selected="false" data-view="rooms" tabindex="-1"><span data-icon="door-open" data-icon-size="24"></span>Rooms &amp; offices</button>
+      <button class="tab" role="tab" id="tab-buildings" aria-controls="view" aria-selected="false" data-view="buildings" tabindex="-1"><span data-icon="building-2" data-icon-size="24"></span>Buildings</button>
+      <button class="tab" role="tab" id="tab-services" aria-controls="view" aria-selected="false" data-view="services" tabindex="-1"><span data-icon="clipboard-list" data-icon-size="24"></span>Services</button>
+    </div>
+    <section id="view" role="tabpanel" tabindex="-1" aria-live="polite"></section>
+  </div>
+</div>
+
+<!-- ============ Form / confirm dialog (one element, refilled) ============ -->
+<dialog class="dialog t-modal" id="dialog" aria-labelledby="dialog-title">
+  <form id="dialog-form" method="dialog" novalidate>
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-body"></div>
+    <div class="dialog__actions">
+      <button class="btn" type="button" id="dialog-cancel">Cancel</button>
+      <button class="btn btn--solid" type="submit" id="dialog-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ============ Toast ============ -->
+<div class="t-toast toast" id="toast" role="status" aria-live="polite" data-kind="ok"></div>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>

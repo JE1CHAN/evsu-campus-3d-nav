@@ -194,6 +194,7 @@ def _load_local_events(db: Session) -> list[EventItem]:
     statement = (
         select(CampusEvent)
         .options(selectinload(CampusEvent.building))
+        .where(CampusEvent.is_published.is_(True))
         .order_by(CampusEvent.starts_at.asc())
     )
     rows = db.scalars(statement).all()

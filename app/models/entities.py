@@ -6,7 +6,7 @@ Keeping them separate means a DB change doesn't silently change your API.
 """
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -56,6 +56,7 @@ class CampusEvent(Base):
     description: Mapped[str | None] = mapped_column(Text)
     organizer: Mapped[str] = mapped_column(String(120), default="SASO")
     status: Mapped[str] = mapped_column(String(24), default="tentative")
+    is_published: Mapped[bool] = mapped_column(Boolean, default=True)
     external_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     source: Mapped[str] = mapped_column(String(32), default="local")
     created_at: Mapped[datetime] = mapped_column(

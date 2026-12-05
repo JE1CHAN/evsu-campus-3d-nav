@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS events (
   description  TEXT         NULL,
   organizer    VARCHAR(120) NOT NULL DEFAULT 'SASO',
   status       VARCHAR(24)  NOT NULL DEFAULT 'tentative',
+  is_published TINYINT(1)   NOT NULL DEFAULT 1,
   external_id  VARCHAR(255) NULL,
   source       VARCHAR(32)  NOT NULL DEFAULT 'local',
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
