@@ -42,6 +42,8 @@ from app.schemas.admin import (
     ServiceAdminOut,
     ServiceOfficeAdminOut,
 )
+from app.services import events_provider, google_calendar
+from app.services.google_calendar import GoogleCalendarWriteError
 from app.routers import admin_auth as auth
 
 logger = logging.getLogger(__name__)
@@ -582,6 +584,15 @@ def _editable_event(db: Session, event_id: int) -> CampusEvent:
     return event
 
 
+def _google_event_id(event_id: str, settings: Settings) -> str:
+    prefix = "gcal-"
+    if not event_id.startswith(prefix) or len(event_id) <= len(prefix):
+        _missing("Google Calendar event")
+    if settings.events_source != "google_calendar":
+        raise problem(409, "Google Calendar is not the active event source.")
+    return event_id[len(prefix):]
+
+
 @guarded.get("/events", response_model=list[EventAdminOut])
 def list_events(db: Session = Depends(get_db)) -> list[EventAdminOut]:
     statement = (
@@ -622,6 +633,31 @@ def delete_event(event_id: int, db: Session = Depends(get_db)) -> None:
     event = _editable_event(db, event_id)
     db.delete(event)
     db.commit()
+
+
+@guarded.put("/events/google-calendar/{event_id}", status_code=204)
+def edit_google_calendar_event(
+    event_id: str,
+    body: EventIn,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    try:
+        google_calendar.update_event(settings, _google_event_id(event_id, settings), body)
+    except GoogleCalendarWriteError as exc:
+        raise problem(exc.status_code, str(exc)) from exc
+    events_provider.invalidate_events_cache("google_calendar")
+
+
+@guarded.delete("/events/google-calendar/{event_id}", status_code=204)
+def delete_google_calendar_event(
+    event_id: str,
+    settings: Settings = Depends(get_settings),
+) -> None:
+    try:
+        google_calendar.delete_event(settings, _google_event_id(event_id, settings))
+    except GoogleCalendarWriteError as exc:
+        raise problem(exc.status_code, str(exc)) from exc
+    events_provider.invalidate_events_cache("google_calendar")
 
 
 router.include_router(guarded)

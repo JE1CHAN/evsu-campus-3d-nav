@@ -402,6 +402,58 @@ button { cursor: pointer; }
 .map-btn:active { background: var(--track); }
 @media (hover: hover) { .map-btn:hover { background: var(--track); } }
 
+.map-route {
+  position: absolute;
+  top: calc(var(--s4) + 56px * 3 + var(--s2) * 3);
+  right: calc(var(--s4) + 72px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: min(320px, calc(100% - 112px));
+  min-height: var(--tap);
+  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(20 17 16 / 18%);
+}
+.map-route[hidden] { display: none; }
+.map-route__dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--on-accent);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.map-route__copy {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.map-route__clear {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--secondary-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.map-route__clear:focus-visible {
+  outline: 3px solid var(--focus-outer);
+  outline-offset: 2px;
+}
+@media (hover: hover) { .map-route__clear:hover { background: var(--track); } }
+.map-route[data-state="unavailable"] .map-route__dot { background: var(--track); }
+
 /* Map pin: gold fill, dark outline. Position is set from JS every frame. */
 .map-pin {
   position: absolute;

@@ -43,6 +43,11 @@ TestSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 @pytest.fixture()
 def client(monkeypatch):
     Base.metadata.create_all(engine)
+    monkeypatch.setattr(
+        events_provider,
+        "get_settings",
+        lambda: Settings(events_source="local", saso_calendar_confirmed=False),
+    )
     with TestSession() as db:
         it = Building(name="IT Building", spline_object_name="building_it",
                       description="Computer laboratories and IT offices.")
@@ -250,6 +255,7 @@ def test_events_feed_returns_local_entries_and_filters_by_category(client):
     response = client.get("/api/events")
     assert response.status_code == 200
     body = response.json()
+    assert body["source"] == "local"
     assert body["calendar_status"] == "tentative"
     assert body["status_label"] == "Schedule preview · Pending SASO calendar confirmation"
     assert [item["title"] for item in body["items"]] == [
@@ -272,6 +278,7 @@ def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(cli
             events_source="google_calendar",
             google_calendar_id="calendar@example.com",
             google_calendar_api_key="test-key",
+            saso_calendar_confirmed=False,
             events_cache_ttl_seconds=0,
         ),
     )
@@ -286,12 +293,20 @@ def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(cli
                 "start": {"dateTime": "2026-12-10T09:00:00+08:00"},
                 "end": {"dateTime": "2026-12-10T17:00:00+08:00"},
                 "status": "confirmed",
-            }
+            },
+            {
+                "id": "google-all-day",
+                "summary": "Campus closure",
+                "start": {"date": "2026-12-12"},
+                "end": {"date": "2026-12-13"},
+                "status": "confirmed",
+            },
         ],
     )
 
     body = client.get("/api/events").json()
     item = body["items"][0]
+    assert body["source"] == "google_calendar"
     assert body["calendar_status"] == "tentative"
     assert item["title"] == "Scholarship renewal"
     assert item["category"] == "announcement"
@@ -299,6 +314,7 @@ def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(cli
     assert item["building_mesh_name"] == "building_it"
     assert item["status"] == "tentative"
     assert item["source"] == "google_calendar"
+    assert body["items"][1]["all_day"] is True
 
 
 def test_calendar_provider_failure_falls_back_to_saved_events(client, monkeypatch):
@@ -319,6 +335,7 @@ def test_calendar_provider_failure_falls_back_to_saved_events(client, monkeypatc
     monkeypatch.setattr(events_provider, "_fetch_google_calendar_sync", fail_fetch)
     body = client.get("/api/events").json()
 
+    assert body["source"] == "google_calendar"
     assert body["calendar_status"] == "fallback"
     assert body["status_label"] == "Calendar unreachable · Showing saved campus schedule"
     assert [item["source"] for item in body["items"]] == ["local", "local"]

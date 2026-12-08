@@ -35,6 +35,26 @@ let chat = null;
 let eventsBulletin = null;
 let servicesDirectory = null;
 
+const routeStatus = $('#map-route');
+const routeCopy = $('#map-route-copy');
+
+function formatRouteName(objectName) {
+  return objectName
+    .replace(/^building_/, '')
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+function updateRouteStatus(route) {
+  routeStatus.hidden = !route;
+  if (!route) return;
+  routeStatus.dataset.state = route.available ? 'ready' : 'unavailable';
+  routeCopy.textContent = route.available
+    ? `Main Gate to ${formatRouteName(route.objectName)}`
+    : `No mapped walkway to ${formatRouteName(route.objectName)} yet.`;
+}
+
 // --- parts ---------------------------------------------------------------------------------
 const theme = initTheme({
   button: $('#theme-toggle'), icons: $('#theme-icons'), label: $('#theme-label'), state: $('#theme-state'),
@@ -125,8 +145,6 @@ eventsBulletin = initEventsBulletin({
   closeButton: $('#bulletin-close-btn'),
   refreshButton: $('#bulletin-refresh-btn'),
   headerText: $('#bulletin-header-text'),
-  statusBar: $('#saso-status-bar'),
-  statusLabel: $('#saso-status-label'),
   count: $('#bulletin-count'),
   skeleton: $('#bulletin-skel'),
   list: $('#bulletin-list'),
@@ -232,6 +250,7 @@ async function loadMap() {
       viewer = createMapCanvas({
         canvas: $('#campus-canvas'), pin: $('#map-pin'),
         onBuildingClick: (name) => panel.selectBuilding(name),
+        onRouteChange: updateRouteStatus,
       });
       viewer.applyTheme(readSceneTokens());
     }
@@ -248,6 +267,7 @@ async function loadMap() {
 
 $('#zoom-in').addEventListener('click', () => viewer?.zoomBy(0.7));
 $('#zoom-out').addEventListener('click', () => viewer?.zoomBy(1 / 0.7));
+$('#map-route-clear').addEventListener('click', () => viewer?.clearRoute());
 $('#reset-view').addEventListener('click', () => {
   viewer?.clearSelection();
   viewer?.resetView();

@@ -213,9 +213,26 @@ function confirmDialog({ title, text, okLabel }) {
 }
 
 // --- formatting -----------------------------------------------------------------------------
-const fmtDate = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-const fmtTime = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' });
-const asDate = (iso) => new Date(iso);                               // no zone in the string = campus local time
+const fmtDate = new Intl.DateTimeFormat('en-PH', {
+  weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+});
+const fmtTime = new Intl.DateTimeFormat('en-PH', {
+  hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila',
+});
+const dateTimeInputFormat = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Asia/Manila',
+});
+const asDate = (iso) => {
+  const value = String(iso ?? '');
+  const zoned = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}+08:00`;
+  return new Date(zoned);
+};
 function when(e) {
   const s = asDate(e.starts_at);
   let text = `${fmtDate.format(s)}, ${fmtTime.format(s)}`;
@@ -225,7 +242,17 @@ function when(e) {
   }
   return text;
 }
-const toInput = (iso) => (iso ? iso.slice(0, 16) : '');
+const toInput = (iso) => {
+  if (!iso) return '';
+  const value = String(iso);
+  if (!/(?:Z|[+-]\d{2}:\d{2})$/i.test(value)) return value.slice(0, 16);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = Object.fromEntries(
+    dateTimeInputFormat.formatToParts(date).map(({ type, value: part }) => [type, part]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+};
 
 // --- views ---------------------------------------------------------------------------------
 const view = $('#view');
@@ -275,18 +302,39 @@ async function show(name) {
 
 // ---- Events ----
 async function viewEvents() {
-  const events = await api('GET', '/events');
+  const response = await fetch('/api/events');
+  if (!response.ok) throw new Error(`Could not load the active events feed (${response.status}).`);
+  const feed = await response.json();
+  if (!feed || !Array.isArray(feed.items)) throw new Error('The active events feed returned invalid data.');
+  const hasExternalSource = feed.source === 'google_calendar' || feed.source === 'ical';
+  const isConnectedFeed = hasExternalSource && feed.calendar_status !== 'fallback';
+  const events = isConnectedFeed
+    ? feed.items.map((event) => ({ ...event, location_text: event.venue_label, is_published: true }))
+    : await api('GET', '/events');
   const now = new Date();
   const isPast = (e) => (e.ends_at ? asDate(e.ends_at) : new Date(asDate(e.starts_at).getTime() + 3 * 3600e3)) < now;
   const upcoming = events.filter((e) => !isPast(e)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const past = events.filter(isPast);
 
-  const add = withIcon('plus', 'Add event', 'btn btn--solid');
-  add.addEventListener('click', () => editEvent());
-  const nodes = [titleBar('Events', add)];
+  const add = isConnectedFeed ? null : withIcon('plus', 'Add event', 'btn btn--solid');
+  add?.addEventListener('click', () => editEvent());
+  const nodes = [titleBar('Events', ...(add ? [add] : []))];
+  if (isConnectedFeed) {
+    const note = feed.source === 'google_calendar'
+      ? 'Timed Google Calendar events can be edited here. All Google Calendar events can be deleted after confirmation; add new events or edit all-day details in Google Calendar.'
+      : 'Events from the connected calendar are read-only here.';
+    nodes.push(el(
+      'p',
+      'muted',
+      `Showing the kiosk’s active feed. ${note}`,
+    ));
+  }
 
-  if (!upcoming.length) nodes.push(emptyState('No upcoming events. Add one and it shows on the kiosk right away.'));
-  else nodes.push(rowsOf(upcoming, eventRow));
+  if (!upcoming.length) {
+    nodes.push(emptyState(isConnectedFeed
+      ? 'No upcoming events in the connected calendar.'
+      : 'No upcoming events. Add one and it shows on the kiosk right away.'));
+  } else nodes.push(rowsOf(upcoming, eventRow));
 
   if (past.length) {
     const acc = el('div', 't-acc'); acc.dataset.open = 'false';
@@ -317,6 +365,8 @@ function emptyState(message) {
 function eventRow(e) {
   const li = el('li', 'row');
   const info = el('div');
+  const googleEvent = e.source === 'google_calendar';
+  const readOnly = e.source === 'ical';
   info.append(el('p', 'row__title', e.title));
   const meta = el('div', 'row__meta');
   meta.append(metaItem('calendar', when(e)));
@@ -327,40 +377,83 @@ function eventRow(e) {
   if (place) meta.append(metaItem('map-pin', place));
   if (!e.is_published) meta.append(metaItem('eye-off', 'Hidden from the kiosk'));
   info.append(meta);
+  if (readOnly) {
+    li.append(info);
+    return li;
+  }
   const actions = el('div', 'row__actions');
-  const edit = withIcon('pencil', 'Edit'); edit.setAttribute('aria-label', `Edit ${e.title}`);
+  if (!googleEvent || !e.all_day) {
+    const edit = withIcon('pencil', 'Edit'); edit.setAttribute('aria-label', `Edit ${e.title}`);
+    edit.addEventListener('click', () => editEvent(e));
+    actions.append(edit);
+  }
   const del = withIcon('trash-2', 'Delete'); del.setAttribute('aria-label', `Delete ${e.title}`);
-  edit.addEventListener('click', () => editEvent(e));
   del.addEventListener('click', async () => {
-    if (!await confirmDialog({ title: 'Delete this event?', text: `"${e.title}" will be removed from the kiosk and cannot be brought back. To keep it but hide it, use Edit and turn off "Show on the kiosk".`, okLabel: 'Delete event' })) return;
-    try { await api('DELETE', `/events/${e.id}`); toast('Event deleted.'); show('events'); } catch (error) { toast(error.message, 'error'); }
+    const confirmed = await confirmDialog(googleEvent
+      ? {
+          title: 'Delete this Google Calendar event?',
+          text: `"${e.title}" will be permanently deleted from Google Calendar and removed from the kiosk. This cannot be undone.`,
+          okLabel: 'Delete permanently',
+        }
+      : {
+          title: 'Delete this event?',
+          text: `"${e.title}" will be removed from the kiosk and cannot be brought back. To keep it but hide it, use Edit and turn off "Show on the kiosk".`,
+          okLabel: 'Delete event',
+        });
+    if (!confirmed) return;
+    const path = googleEvent
+      ? `/events/google-calendar/${encodeURIComponent(e.id)}`
+      : `/events/${e.id}`;
+    try {
+      await api('DELETE', path);
+      toast(googleEvent ? 'Event deleted from Google Calendar.' : 'Event deleted.');
+      show('events');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   });
-  actions.append(edit, del); li.append(info, actions);
+  actions.append(del);
+  li.append(info, actions);
   return li;
 }
 
 async function editEvent(e) {
+  const googleEvent = e?.source === 'google_calendar';
+  const fields = [
+    { name: 'title', label: 'Title', maxlength: 200, value: e?.title, autocomplete: 'off' },
+    { name: 'category', label: 'Type', type: 'select', options: [{ value: 'event', label: 'Event' }, { value: 'announcement', label: 'Announcement' }], value: e?.category ?? 'event' },
+    { name: 'starts_at', label: 'Starts', type: 'datetime-local', value: toInput(e?.starts_at) },
+    { name: 'ends_at', label: googleEvent ? 'Ends' : 'Ends (optional)', type: 'datetime-local', value: toInput(e?.ends_at) },
+    ...(googleEvent ? [] : [
+      { name: 'building_id', label: 'Building (optional)', type: 'select', options: buildingOptions('No building'), value: e?.building_id ?? '', hint: 'Choose one and the kiosk can show the event on the map.' },
+    ]),
+    { name: 'location_text', label: 'Place (optional)', maxlength: 160, value: e?.location_text, hint: 'For spots that are not a building, such as "Covered court".', autocomplete: 'off' },
+    { name: 'description', label: 'Details (optional)', type: 'textarea', maxlength: 4000, value: e?.description },
+    ...(googleEvent ? [] : [
+      { name: 'organizer', label: 'Organizer', maxlength: 120, value: e?.organizer ?? 'SASO', autocomplete: 'off' },
+    ]),
+    ...(googleEvent ? [] : [
+      { name: 'status', label: 'Schedule status', type: 'select', options: [{ value: 'tentative', label: 'Tentative' }, { value: 'confirmed', label: 'Confirmed' }], value: e?.status ?? 'tentative' },
+    ]),
+    ...(googleEvent ? [] : [
+      { name: 'is_published', label: 'Show on the kiosk', type: 'checkbox', value: e ? e.is_published : true },
+    ]),
+  ];
   const saved = await formDialog({
     title: e ? 'Edit event' : 'Add event', okLabel: e ? 'Save changes' : 'Add event',
-    fields: [
-      { name: 'title', label: 'Title', maxlength: 200, value: e?.title, autocomplete: 'off' },
-      { name: 'category', label: 'Type', type: 'select', options: [{ value: 'event', label: 'Event' }, { value: 'announcement', label: 'Announcement' }], value: e?.category ?? 'event' },
-      { name: 'starts_at', label: 'Starts', type: 'datetime-local', value: toInput(e?.starts_at) },
-      { name: 'ends_at', label: 'Ends (optional)', type: 'datetime-local', value: toInput(e?.ends_at) },
-      { name: 'building_id', label: 'Building (optional)', type: 'select', options: buildingOptions('No building'), value: e?.building_id ?? '', hint: 'Choose one and the kiosk can show the event on the map.' },
-      { name: 'location_text', label: 'Place (optional)', maxlength: 160, value: e?.location_text, hint: 'For spots that are not a building, such as "Covered court".', autocomplete: 'off' },
-      { name: 'description', label: 'Details (optional)', type: 'textarea', maxlength: 4000, value: e?.description },
-      { name: 'organizer', label: 'Organizer', maxlength: 120, value: e?.organizer ?? 'SASO', autocomplete: 'off' },
-      { name: 'status', label: 'Schedule status', type: 'select', options: [{ value: 'tentative', label: 'Tentative' }, { value: 'confirmed', label: 'Confirmed' }], value: e?.status ?? 'tentative' },
-      { name: 'is_published', label: 'Show on the kiosk', type: 'checkbox', value: e ? e.is_published : true },
-    ],
+    fields,
     validate: (v) => {
       if (!v.title.trim()) return { field: 'title', message: 'Enter a title.' };
       if (!v.starts_at) return { field: 'starts_at', message: 'Choose a start date and time.' };
+      if (googleEvent && !v.ends_at) return { field: 'ends_at', message: 'Choose an end date and time.' };
       if (v.ends_at && v.ends_at < v.starts_at) return { field: 'ends_at', message: 'The end time is before the start.' };
     },
     submit: (v) => {
-      const body = { ...v, building_id: v.building_id ? Number(v.building_id) : null, ends_at: v.ends_at || null };
+      const body = { ...v, ends_at: v.ends_at || null };
+      if (googleEvent) {
+        return api('PUT', `/events/google-calendar/${encodeURIComponent(e.id)}`, body);
+      }
+      body.building_id = v.building_id ? Number(v.building_id) : null;
       return e ? api('PUT', `/events/${e.id}`, body) : api('POST', '/events', body);
     },
   });

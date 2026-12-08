@@ -159,7 +159,7 @@ export function createInfoPanel({
   function showHelp(id) {
     const steps = el('div', 'help-steps');
     steps.append(
-      el('p', undefined, 'Tap a building on the map to see what is inside.'),
+      el('p', undefined, 'Tap a building to see its details and walking route from the main gate.'),
       el('p', undefined, 'Drag to turn the map. Pinch, or use the plus and minus buttons, to zoom.'),
       el('p', undefined, 'Tap the chat button and ask AGILA where something is.'),
     );

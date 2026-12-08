@@ -142,6 +142,11 @@ evsu-campus-navigator/
 Events use the local database by default. After SASO confirms access, set `EVENTS_SOURCE`
 to `google_calendar` (with the calendar ID and API key) or `ical` (with a public feed URL)
 in `.env`. Keep `SASO_CALENDAR_CONFIRMED=false` until the office confirms the schedule.
+To edit existing Google Calendar events from `/admin`, set `GOOGLE_SERVICE_ACCOUNT_FILE`
+to the server-side service-account JSON key and share the calendar with that service account
+as an editor. The API key remains read-only; iCal events cannot be edited from the admin.
+Google Calendar events can be deleted from `/admin` after a confirmation prompt. Adding new
+events and editing all-day event details remain available in Google Calendar.
 
 ## Connecting the 3D model to the database
 
@@ -217,6 +222,9 @@ assigned to physical rooms. Building names can change without breaking the map b
 3. Start the server and open `http://127.0.0.1:8000/admin/`. The page is not linked from the kiosk.
 
 After five incorrect password attempts from the same IP, login is blocked for five minutes.
-Use HTTPS outside local development so the session cookie is marked secure. The admin edits the
-existing `events` table; when `EVENTS_SOURCE` is set to a remote calendar, local edits are shown
-as the saved fallback rather than changing the remote calendar.
+Use HTTPS outside local development so the session cookie is marked secure. The admin edits local
+events in the existing `events` table. With Google Calendar active, timed Google Calendar events
+can also be edited from the admin when the service-account key is configured and the calendar is
+shared with that account as an editor. Google Calendar events can be deleted from the admin after
+confirmation; adding new events and editing all-day event details remain in Google Calendar.
+iCal events are read-only.

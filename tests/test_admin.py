@@ -13,6 +13,7 @@ from app.models.entities import (
     Room,
 )
 from app.routers import admin_auth
+from app.services import events_provider, google_calendar
 from tests.test_api import TestSession, client  # noqa: F401
 
 
@@ -103,6 +104,76 @@ def test_event_crud_and_hidden_events_stay_off_public_feed(admin):
 
     assert admin.delete(f"/api/admin/events/{event['id']}").status_code == 204
     assert admin.delete(f"/api/admin/events/{event['id']}").status_code == 404
+
+
+def test_admin_can_edit_google_calendar_event(admin, monkeypatch):
+    settings = Settings(
+        admin_password="correct horse battery",
+        events_source="google_calendar",
+        google_calendar_id="calendar@example.com",
+        google_service_account_file="service-account.json",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    calls = []
+    monkeypatch.setattr(
+        google_calendar,
+        "update_event",
+        lambda settings, event_id, body: calls.append((event_id, body.title)),
+    )
+    monkeypatch.setattr(events_provider, "invalidate_events_cache", calls.append)
+
+    response = admin.put(
+        "/api/admin/events/google-calendar/gcal-google-1",
+        json={
+            "title": "Updated event",
+            "category": "event",
+            "starts_at": "2026-12-11T08:00:00",
+            "ends_at": "2026-12-11T12:00:00",
+            "location_text": "Dance Room, SASO Building",
+            "description": "Updated details",
+            "status": "confirmed",
+        },
+    )
+
+    assert response.status_code == 204
+    assert calls == [("google-1", "Updated event"), "google_calendar"]
+
+
+def test_admin_can_delete_google_calendar_event(admin, monkeypatch):
+    settings = Settings(
+        admin_password="correct horse battery",
+        events_source="google_calendar",
+        google_calendar_id="calendar@example.com",
+        google_service_account_file="service-account.json",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    calls = []
+    monkeypatch.setattr(
+        google_calendar,
+        "delete_event",
+        lambda settings, event_id: calls.append(event_id),
+    )
+    monkeypatch.setattr(events_provider, "invalidate_events_cache", calls.append)
+
+    response = admin.delete("/api/admin/events/google-calendar/gcal-google-1")
+
+    assert response.status_code == 204
+    assert calls == ["google-1", "google_calendar"]
+
+
+def test_admin_google_calendar_edit_requires_google_as_active_source(admin):
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        admin_password="correct horse battery",
+        events_source="local",
+    )
+    response = admin.put(
+        "/api/admin/events/google-calendar/gcal-google-1",
+        json={"title": "Updated event", "starts_at": "2026-12-11T08:00:00"},
+    )
+    assert response.status_code == 409
+    assert admin.delete(
+        "/api/admin/events/google-calendar/gcal-google-1"
+    ).status_code == 409
 
 
 def test_event_validation_checks_title_dates_and_building(admin):

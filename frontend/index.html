@@ -99,7 +99,7 @@
     <h1 class="sr-only">EVSU Ormoc Campus 3D map</h1>
 
     <canvas id="campus-canvas" class="map-canvas" tabindex="0"
-            aria-label="Interactive 3D campus map. Drag to rotate, pinch or use the zoom buttons to zoom, tap a building for details."></canvas>
+            aria-label="Interactive 3D campus map. Drag to rotate, pinch or use the zoom buttons to zoom, tap a building for details and a walking route from the main gate."></canvas>
 
     <!-- Gold pin, moved by JS to sit on the selected building -->
     <div class="map-pin" id="map-pin" aria-hidden="true">
@@ -110,6 +110,12 @@
       <button class="map-btn" id="zoom-in" type="button" aria-label="Zoom in"><span data-icon="plus" data-icon-size="28"></span></button>
       <button class="map-btn" id="zoom-out" type="button" aria-label="Zoom out"><span data-icon="minus" data-icon-size="28"></span></button>
       <button class="map-btn" id="reset-view" type="button" aria-label="Reset map view"><span data-icon="locate-fixed" data-icon-size="28"></span></button>
+    </div>
+
+    <div class="map-route" id="map-route" role="group" aria-label="Walking route" hidden>
+      <span class="map-route__dot" aria-hidden="true"></span>
+      <span class="map-route__copy" id="map-route-copy" aria-live="polite"></span>
+      <button class="map-route__clear" id="map-route-clear" type="button">Clear route</button>
     </div>
 
     <!-- Loader lives inside the map area so the rail stays usable -->
@@ -162,11 +168,7 @@
     </header>
 
     <div class="bulletin-toolbar">
-      <div class="saso-status-bar" id="saso-status-bar" data-status="tentative">
-        <span class="saso-status-left">
-          <span class="saso-status-dot" aria-hidden="true"></span>
-          <span id="saso-status-label">Schedule preview · Pending SASO calendar confirmation</span>
-        </span>
+      <div class="bulletin-toolbar-actions">
         <button type="button" class="bulletin-refresh-btn" id="bulletin-refresh-btn">Refresh</button>
       </div>
 

@@ -261,6 +261,7 @@ def _google_items(
                 description=description or None,
                 status="tentative" if tentative else "confirmed",
                 source="google_calendar",
+                all_day=bool(start_data.get("date")),
             )
         )
     return sorted(items, key=lambda item: item.starts_at)
@@ -333,6 +334,13 @@ def _cache_feed(
         _CACHE[key] = (time.monotonic() + ttl_seconds, feed)
 
 
+def invalidate_events_cache(source: str) -> None:
+    if source not in ("google_calendar", "ical"):
+        return
+    with _CACHE_LOCK:
+        _CACHE.pop(_cache_key(source), None)
+
+
 async def get_campus_events(
     db: Session, category: str | None = None
 ) -> EventsFeedResponse:
@@ -357,6 +365,7 @@ async def get_campus_events(
                 else "Schedule preview · Pending SASO calendar confirmation"
             )
             feed = EventsFeedResponse(
+                source=source,
                 calendar_status=local_status,
                 status_label=label,
                 saso_confirmed=settings.saso_calendar_confirmed,
@@ -371,6 +380,7 @@ async def get_campus_events(
             if not configured:
                 local_items = _load_local_events(db)
                 feed = EventsFeedResponse(
+                    source=source,
                     calendar_status="fallback",
                     status_label="Calendar not configured · Showing saved campus schedule",
                     saso_confirmed=settings.saso_calendar_confirmed,
@@ -390,6 +400,7 @@ async def get_campus_events(
                             raw_events, buildings, settings.saso_calendar_confirmed
                         )
                     feed = EventsFeedResponse(
+                        source=source,
                         calendar_status=(
                             "connected" if settings.saso_calendar_confirmed else "tentative"
                         ),
@@ -409,6 +420,7 @@ async def get_campus_events(
                         type(exc.__cause__ or exc).__name__,
                     )
                     feed = EventsFeedResponse(
+                        source=source,
                         calendar_status="fallback",
                         status_label="Calendar unreachable · Showing saved campus schedule",
                         saso_confirmed=settings.saso_calendar_confirmed,

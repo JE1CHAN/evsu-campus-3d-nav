@@ -19,9 +19,11 @@ class EventItem(BaseModel):
     organizer: str = "SASO"
     status: Literal["confirmed", "tentative"]
     source: Literal["local", "google_calendar", "ical"]
+    all_day: bool = False
 
 
 class EventsFeedResponse(BaseModel):
+    source: Literal["local", "google_calendar", "ical"]
     calendar_status: Literal["tentative", "connected", "fallback"]
     status_label: str
     saso_confirmed: bool

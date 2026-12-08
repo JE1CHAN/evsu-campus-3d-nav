@@ -62,8 +62,6 @@ export function initEventsBulletin({
   closeButton,
   refreshButton,
   headerText,
-  statusBar,
-  statusLabel,
   count,
   skeleton,
   list,
@@ -298,11 +296,6 @@ export function initEventsBulletin({
       allItems = Array.isArray(data.items) ? data.items : [];
       loadState = 'ready';
       hasLoadedOnce = true;
-      if (statusBar) statusBar.dataset.status = data.calendar_status || 'tentative';
-      if (statusLabel) {
-        statusLabel.textContent = data.status_label
-          || 'Schedule preview · Pending SASO calendar confirmation';
-      }
       updateBadge(allItems.length);
       renderList();
 
