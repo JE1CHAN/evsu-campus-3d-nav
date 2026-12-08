@@ -6,7 +6,7 @@ cryptography>=42          # needed by PyMySQL for MySQL 8 default auth (caching_
 pydantic-settings>=2.4
 google-genai>=1.0         # official Gemini SDK (replaces the older google-generativeai)
 google-auth[requests]>=2.0
-scikit-learn>=1.5
+scikit-learn>=1.9.1
 
 # --- testing ---
 pytest>=8
