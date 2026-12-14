@@ -179,7 +179,7 @@ Built by Matres, Torres, Opsimar, Jugar, and Ara.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat retrieval also includes matching office services and service-guide steps from the campus directory.
-- Chat endpoint has no rate limiting or auth. Add both before exposing it publicly (an open endpoint can burn your Gemini quota).
+- Chat endpoint has no authentication. Add access controls before exposing it publicly (an open endpoint can burn your Gemini quota).
 
 ## Suggested 8-week plan
 
@@ -190,7 +190,7 @@ Built by Matres, Torres, Opsimar, Jugar, and Ara.
 | 4 | Export `campus.glb`; check it with `tools/inspect_glb.py`; polish the UI |
 | 5 | Tune the RAG prompt and retrieval; collect test questions (English/Tagalog/Waray) |
 | 6 | Run the ML job on real logs and tune k for trending chat and Help suggestions |
-| 7 | Rate limiting, error handling, more tests, deployment |
+| 7 | Error handling, more tests, deployment |
 | 8 | Documentation, demo script, buffer |
 
 ## Chat provider (AGILA)

@@ -31,7 +31,6 @@ from app.models.entities import (
 from app.config import Settings
 from app.routers import chat as chat_router
 from app.services import events_provider
-
 engine = create_engine(
     "sqlite://",
     poolclass=StaticPool,                       # one shared in-memory DB for all connections

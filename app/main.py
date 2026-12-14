@@ -5,13 +5,14 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from starlette.middleware.base import RequestResponseEndpoint
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
 
 from app.config import get_settings
 from app.routers import admin, buildings, chat, events, faqs, services
 
 settings = get_settings()
+
 
 app = FastAPI(
     title="EVSU-OC 3D Campus Navigator API",
