@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { config, prefersReducedMotion } from './config.js';
+import { createCampusRouting } from './campus-routing.js';
 
 const CLICK_MOVE_TOLERANCE_PX = 5; // pointer moved more than this = it was a drag, not a tap
 const INTRO_MS = 800;
@@ -32,8 +33,9 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 4);
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.pin                  the gold pin element (moved with CSS variables)
  * @param {(objectName: string) => void} options.onBuildingClick
+ * @param {(route: {objectName: string, available: boolean} | null) => void} options.onRouteChange
  */
-export function createMapCanvas({ canvas, pin, onBuildingClick }) {
+export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange }) {
   // --- scene basics ------------------------------------------------------------------
   const scene = new THREE.Scene();                       // no background: the canvas is transparent
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
@@ -61,6 +63,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
   let buildingFocused = false;
   let selectColor = new THREE.Color(0x7b292b);
   let theme = null;
+  let campusRouting = null;
+  let routeGroup = null;
 
   // --- render on demand: no GPU work while nothing moves ------------------------------
   let tween = null;
@@ -207,6 +211,61 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     needsRender = true;
   }
 
+  function clearRoute() {
+    if (routeGroup) {
+      scene.remove(routeGroup);
+      routeGroup.traverse((node) => {
+        node.geometry?.dispose();
+        if (Array.isArray(node.material)) node.material.forEach((material) => material.dispose());
+        else node.material?.dispose();
+      });
+      routeGroup = null;
+    }
+    onRouteChange?.(null);
+    needsRender = true;
+  }
+
+  function showRoute(root) {
+    clearRoute();
+    if (!campusRouting) {
+      onRouteChange?.({ objectName: root.name, available: false });
+      return null;
+    }
+
+    const points = campusRouting.pathTo(root);
+    if (!points || points.length < 2) {
+      onRouteChange?.({ objectName: root.name, available: false });
+      return null;
+    }
+
+    const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    const segments = Math.min(800, Math.max(32, Math.ceil(curve.getLength() * 2)));
+    routeGroup = new THREE.Group();
+
+    const glow = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segments, radius * 0.006, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xf5c400, transparent: true, opacity: 0.24, depthWrite: false }),
+    );
+    const trail = new THREE.Mesh(
+      new THREE.TubeGeometry(curve, segments, radius * 0.002, 6, false),
+      new THREE.MeshBasicMaterial({ color: 0xffe15a, depthWrite: false }),
+    );
+    glow.renderOrder = trail.renderOrder = 3;
+    routeGroup.add(glow, trail);
+
+    const start = new THREE.Mesh(
+      new THREE.SphereGeometry(radius * 0.009, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe15a, depthWrite: false }),
+    );
+    start.position.copy(points[0]);
+    start.renderOrder = 4;
+    routeGroup.add(start);
+    scene.add(routeGroup);
+    onRouteChange?.({ objectName: root.name, available: true });
+    needsRender = true;
+    return points;
+  }
+
   function getBuildingBounds(root) {
     if (root.name === 'building_technology') {
       const mainStructure = root.getObjectByName('Cube__37__1');
@@ -316,6 +375,7 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
             scene.add(modelRoot);
             indexBuildings();
             findGround();
+            campusRouting = createCampusRouting(modelRoot, buildingRoots, getBuildingBounds);
             frameModel(modelRoot);
             if (theme) this.applyTheme(theme);
             draco.dispose();
@@ -347,11 +407,50 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
     focusBuilding(objectName) {
       const root = buildingRoots.get(objectName);
       setHighlight(root ?? null);
-      if (!root) { pinAnchor = null; buildingFocused = false; needsRender = true; return false; }
+      if (!root) { clearRoute(); pinAnchor = null; buildingFocused = false; needsRender = true; return false; }
+      const routePoints = showRoute(root);
       const box = getBuildingBounds(root);
       const center = box.getCenter(new THREE.Vector3());
       const pinY = objectName === 'building_canteen' ? center.y : box.max.y;
       pinAnchor = new THREE.Vector3(center.x, pinY, center.z);
+
+      if (routePoints) {
+        const routeBounds = new THREE.Box3().setFromPoints(routePoints);
+        const routeCenter = routeBounds.getCenter(new THREE.Vector3());
+        const viewHeight = Math.max(1, canvas.clientHeight - inset.bottom);
+        const viewWidth = Math.max(1, canvas.clientWidth - inset.left);
+        const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const aspect = viewWidth / viewHeight;
+        const viewDirection = defaultPose.position.clone().sub(defaultPose.target).normalize();
+        if (aspect < 0.85) {
+          const routeDirection = routePoints[routePoints.length - 1].clone().sub(routePoints[0]);
+          routeDirection.y = 0;
+          routeDirection.normalize();
+          const horizontal = Math.hypot(viewDirection.x, viewDirection.z);
+          viewDirection.set(-routeDirection.x * horizontal, viewDirection.y, -routeDirection.z * horizontal).normalize();
+        }
+
+        const forward = viewDirection.clone().negate();
+        const screenRight = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+        const screenUp = new THREE.Vector3().crossVectors(screenRight, forward).normalize();
+        let screenWidth = 0;
+        let screenHeight = 0;
+        for (const point of routePoints) {
+          const relative = point.clone().sub(routeCenter);
+          screenWidth = Math.max(screenWidth, Math.abs(relative.dot(screenRight)) * 2);
+          screenHeight = Math.max(screenHeight, Math.abs(relative.dot(screenUp)) * 2);
+        }
+        const distance = Math.max(
+          screenWidth / (2 * halfFov * aspect),
+          screenHeight / (2 * halfFov),
+          radius * 0.15,
+        ) * 1.3;
+        const offset = viewDirection.multiplyScalar(distance);
+        buildingViewOffset.copy(offset);
+        buildingFocused = true;
+        moveCamera(routeCenter.clone().add(offset), routeCenter, MOVE_MS);
+        return true;
+      }
 
       const offset = buildingFocused
         ? camera.position.clone().sub(controls.target)
@@ -366,6 +465,7 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
 
     clearSelection() {
       setHighlight(null);
+      clearRoute();
       pinAnchor = null;
       buildingFocused = false;
       needsRender = true;
@@ -375,6 +475,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick }) {
       buildingFocused = false;
       if (defaultPose) moveCamera(defaultPose.position, defaultPose.target, animate ? MOVE_MS : 0);
     },
+
+    clearRoute,
 
     /** Ease from a wider, higher view into the default view (after the loader fades). */
     playIntro() {

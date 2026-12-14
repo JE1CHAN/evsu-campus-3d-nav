@@ -99,41 +99,11 @@ html[data-theme="dark"] .bulletin-panel {
   background: var(--bg);
 }
 
-.saso-status-bar {
+.bulletin-toolbar-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
+  justify-content: flex-end;
   min-height: 48px;
-  color: var(--text-muted);
-  font-size: 0.95rem;
-  line-height: 1.35;
-}
-
-.saso-status-left {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-
-.saso-status-dot {
-  width: 10px;
-  height: 10px;
-  flex: none;
-  border-radius: 50%;
-  background: #b7791f;
-  box-shadow: 0 0 0 3px rgb(183 121 31 / 0.12);
-}
-
-.saso-status-bar[data-status="connected"] .saso-status-dot {
-  background: #287a49;
-  box-shadow: 0 0 0 3px rgb(40 122 73 / 0.12);
-}
-
-.saso-status-bar[data-status="fallback"] .saso-status-dot {
-  background: #77716a;
-  box-shadow: 0 0 0 3px rgb(119 113 106 / 0.12);
 }
 
 .bulletin-refresh-btn {

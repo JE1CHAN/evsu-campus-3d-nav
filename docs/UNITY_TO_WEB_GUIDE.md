@@ -45,6 +45,23 @@ In the Outliner, select a building → `F2` → type `building_it`.
 
 Then add the same strings to MySQL, e.g. `UPDATE buildings SET spline_object_name='building_it' WHERE name='IT Building';`
 
+For the map's walking routes, keep the main-gate marker named `entrance` and keep flat walkway
+surfaces as separate meshes outside the `building_*` groups. The viewer builds routes from that
+geometry; review the routes against the real campus paths before relying on them for wayfinding.
+
+### Export routes from the Unity NavMesh
+
+The Unity project can export its NavMesh-generated route corners for the web map:
+
+1. Open `Assets/Scenes/Main.unity` in Unity 6.4 (`6000.4.11f1`).
+2. Select `Tools > E-KLIK > Export Gate Routes`.
+3. Check the Console for any destinations that could not be routed. Successful routes are written
+   to `frontend/models/campus-routes.unity.json`; the export also includes Unity building landmarks
+   to help align the Unity scene with the web model. The JSON is an intermediate export; it is not
+   consumed by the web viewer until its coordinates have been aligned to the GLB.
+4. Compare the exported landmarks with `frontend/models/campus.glb` before wiring the routes into
+   the viewer.
+
 ## Step 4 — Export `.glb` from Blender
 
 `File > Export > glTF 2.0 (.glb/.gltf)`
