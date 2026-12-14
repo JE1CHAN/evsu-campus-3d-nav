@@ -39,7 +39,10 @@ def _log_search(db: Session, question: str) -> None:
         logger.exception("Could not write search log")
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post(
+    "/chat",
+    response_model=ChatResponse,
+)
 def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     # `payload` is already validated by Pydantic (length, whitespace, building_id >= 1).
     _log_search(db, payload.question)
