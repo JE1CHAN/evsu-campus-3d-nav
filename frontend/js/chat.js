@@ -12,6 +12,17 @@ const STREAM_BUDGET_MS = 2500;   // a long answer still finishes revealing withi
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function cleanBotText(text) {
+  return text
+    .replace(/\*\*(.*?)\*\*/gs, '$1')
+    .replace(/(^|\s)\*\s+(?=\S)/g, '$1• ')
+    .replace(/\s+\*{1,3}\s*$/gm, '')
+    .replace(/\s+•\s*$/g, '')
+    .replace(/\*/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButton, log, form, input, sendButton,
   sendMessage, getBuildingId, onShowOnMap, onOpenChange, onOpenServicesGuide }) {
   const history = [];
@@ -238,7 +249,9 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
 
     pending = false;
     sendButton.disabled = false;
-    const answer = reply?.text ?? 'Sorry, I could not answer just now. Please try again in a moment.';
+    const answer = cleanBotText(
+      reply?.text ?? 'Sorry, I could not answer just now. Please try again in a moment.',
+    );
     history.push({ role: 'bot', text: answer });
     // No match on the server (no sources, nothing to show): offer the suggestions again.
     const noMatch = !reply || (!reply.showOnMap && reply.sources.length === 0);

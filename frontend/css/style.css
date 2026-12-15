@@ -369,11 +369,58 @@ button { cursor: pointer; }
   grid-column: 2;
   position: relative;
   overflow: hidden;
-  background: var(--bg);
+  background: linear-gradient(180deg, #9bd8f0 0%, #d8edf3 68%, var(--bg) 100%);
+  transition: background 500ms ease;
+}
+.stage::before,
+.stage::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+.stage::before {
+  inset: 0 0 auto;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+.stage::after {
+  top: 4%;
+  right: 45%;
+  width: clamp(44px, 6vw, 76px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff1b8;
+  box-shadow: 0 0 28px 8px rgb(255 235 161 / 38%);
+  transition: background 400ms ease, box-shadow 400ms ease, filter 400ms ease;
+}
+:root[data-theme="dark"] .stage {
+  background: linear-gradient(180deg, #10182d 0%, #202c46 68%, var(--bg) 100%);
+}
+:root[data-theme="dark"] .stage::before {
+  opacity: 1;
+  background:
+    radial-gradient(circle at 8% 4%, #fff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 18% 12%, #dce8ff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 31% 3%, #fff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 44% 8%, #dce8ff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 49% 3%, #fff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 57% 10%, #dce8ff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 64% 4%, #fff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 76% 11%, #dce8ff 0 1px, transparent 1.7px),
+    radial-gradient(circle at 91% 3%, #fff 0 1px, transparent 1.7px),
+    linear-gradient(180deg, #10182d 0%, #202c46 68%, transparent 100%);
+}
+:root[data-theme="dark"] .stage::after {
+  background: radial-gradient(circle at 30% 28%, transparent 0 42%, #e7edff 45% 100%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 8px rgb(197 215 255 / 45%));
 }
 .map-canvas {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   display: block;
@@ -1215,6 +1262,7 @@ button { cursor: pointer; }
    ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
   .t-stagger-line, .t-panel-slide, .t-icon-swap .t-icon, .welcome__rule { transition: none !important; }
+  .stage, .stage::before, .stage::after { transition: none !important; }
   .typing i { animation: none !important; }
   .t-stream-w { transition: none !important; filter: none !important; opacity: 1 !important; }
   .welcome, .map-loader, .map-pin__icon, .rail, .progress__fill { transition: none !important; }
