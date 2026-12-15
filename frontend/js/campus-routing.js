@@ -4,6 +4,7 @@ const NODE_STEP = 0.25;
 const MAX_SURFACE_GAP = 12;
 const MAX_ENDPOINT_GAP = 16;
 const ROUTE_LIFT = 0.45;
+const NON_WALKABLE_NAME_RE = /(tree|palm|bamboo|pine|bush|foliage|plant|wall|fence|arch|gate|roof|canopy|lamp|pole|post|flag|bench|table)/i;
 
 const quantize = (value) => Math.round(value / NODE_STEP) * NODE_STEP;
 
@@ -218,32 +219,7 @@ export function createCampusRouting(modelRoot, buildingRoots, getBuildingBounds)
   };
 }
 
-function solveLinearSystem(matrix, values) {
-  const size = values.length;
-  const rows = matrix.map((row, index) => [...row, values[index]]);
-
-  for (let column = 0; column < size; column++) {
-    let pivot = column;
-    for (let row = column + 1; row < size; row++) {
-      if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
-    }
-    if (Math.abs(rows[pivot][column]) < 1e-10) return null;
-    [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
-
-    const divisor = rows[column][column];
-    for (let item = column; item <= size; item++) rows[column][item] /= divisor;
-
-    for (let row = 0; row < size; row++) {
-      if (row === column) continue;
-      const factor = rows[row][column];
-      for (let item = column; item <= size; item++) rows[row][item] -= factor * rows[column][item];
-    }
-  }
-
-  return rows.map((row) => row[size]);
-}
-
-function fitRouteTransform(landmarks, buildingRoots) {
+function fitRouteTransform(landmarks, buildingRoots, entranceUnity, modelRoot) {
   const pairs = [];
   for (const landmark of landmarks ?? []) {
     const webRoot = buildingRoots.get(landmark.webObjectName);
@@ -251,33 +227,82 @@ function fitRouteTransform(landmarks, buildingRoots) {
     const bounds = new THREE.Box3().setFromObject(webRoot);
     const center = bounds.getCenter(new THREE.Vector3());
     pairs.push({
-      ux: landmark.unityPosition.x,
-      uz: landmark.unityPosition.z,
+      ux: Number(landmark.unityPosition.x),
+      uz: Number(landmark.unityPosition.z),
       wx: center.x,
       wz: center.z,
     });
   }
-  if (pairs.length < 3) return null;
 
-  const basis = Array.from({ length: 3 }, () => Array(3).fill(0));
-  const targetX = Array(3).fill(0);
-  const targetZ = Array(3).fill(0);
-  for (const pair of pairs) {
-    const row = [pair.ux, pair.uz, 1];
-    for (let i = 0; i < 3; i++) {
-      targetX[i] += row[i] * pair.wx;
-      targetZ[i] += row[i] * pair.wz;
-      for (let j = 0; j < 3; j++) basis[i][j] += row[i] * row[j];
-    }
+  const webEntrance = modelRoot.getObjectByName('entrance');
+  if (webEntrance && entranceUnity) {
+    const entranceCenter = new THREE.Box3().setFromObject(webEntrance).getCenter(new THREE.Vector3());
+    pairs.push({
+      ux: Number(entranceUnity.x),
+      uz: Number(entranceUnity.z),
+      wx: entranceCenter.x,
+      wz: entranceCenter.z,
+    });
   }
 
-  const coefficientsX = solveLinearSystem(basis, targetX);
-  const coefficientsZ = solveLinearSystem(basis, targetZ);
-  if (!coefficientsX || !coefficientsZ) return null;
+  if (pairs.length < 3) return null;
 
+  const n = pairs.length;
+  let meanUx = 0;
+  let meanUz = 0;
+  let meanWx = 0;
+  let meanWz = 0;
+  for (const p of pairs) {
+    meanUx += p.ux;
+    meanUz += p.uz;
+    meanWx += p.wx;
+    meanWz += p.wz;
+  }
+  meanUx /= n;
+  meanUz /= n;
+  meanWx /= n;
+  meanWz /= n;
+
+  let sUU = 0;
+  let aPos = 0;
+  let bPos = 0;
+  let aNeg = 0;
+  let bNeg = 0;
+
+  for (const p of pairs) {
+    const dux = p.ux - meanUx;
+    const duz = p.uz - meanUz;
+    const dwx = p.wx - meanWx;
+    const dwz = p.wz - meanWz;
+
+    sUU += dux * dux + duz * duz;
+    aPos += dux * dwx + duz * dwz;
+    bPos += dux * dwz - duz * dwx;
+    aNeg += dux * dwx - duz * dwz;
+    bNeg += dux * dwz + duz * dwx;
+  }
+
+  if (sUU < 1e-8) return null;
+
+  const useReflection = (aNeg * aNeg + bNeg * bNeg) > (aPos * aPos + bPos * bPos);
+  if (useReflection) {
+    const a = aNeg / sUU;
+    const b = bNeg / sUU;
+    const tx = meanWx - (a * meanUx + b * meanUz);
+    const tz = meanWz - (b * meanUx - a * meanUz);
+    return (point) => new THREE.Vector2(
+      a * point.x + b * point.z + tx,
+      b * point.x - a * point.z + tz,
+    );
+  }
+
+  const a = aPos / sUU;
+  const b = bPos / sUU;
+  const tx = meanWx - (a * meanUx - b * meanUz);
+  const tz = meanWz - (b * meanUx + a * meanUz);
   return (point) => new THREE.Vector2(
-    coefficientsX[0] * point.x + coefficientsX[1] * point.z + coefficientsX[2],
-    coefficientsZ[0] * point.x + coefficientsZ[1] * point.z + coefficientsZ[2],
+    a * point.x - b * point.z + tx,
+    b * point.x + a * point.z + tz,
   );
 }
 
@@ -292,13 +317,30 @@ export async function loadUnityCampusRouting(modelRoot, buildingRoots, routesUrl
   }
 
   if (!Array.isArray(payload?.routes) || !payload.routes.length) return null;
-  const transform = fitRouteTransform(payload.landmarks, buildingRoots);
+  const transform = fitRouteTransform(payload.landmarks, buildingRoots, payload.entrance, modelRoot);
   if (!transform) return null;
 
   const buildingSet = new Set(buildingRoots.values());
+  const meshHeightCache = new WeakMap();
   const raycaster = new THREE.Raycaster();
   const rayOrigin = new THREE.Vector3();
   const rayDirection = new THREE.Vector3(0, -1, 0);
+  const normalMatrix = new THREE.Matrix3();
+  const worldNormal = new THREE.Vector3();
+
+  function isWalkableGroundMesh(mesh) {
+    if (meshHeightCache.has(mesh)) return meshHeightCache.get(mesh);
+    if (NON_WALKABLE_NAME_RE.test(mesh.name || '')) {
+      meshHeightCache.set(mesh, false);
+      return false;
+    }
+    const box = new THREE.Box3().setFromObject(mesh);
+    const height = box.max.y - box.min.y;
+    const area = (box.max.x - box.min.x) * (box.max.z - box.min.z);
+    const valid = (height <= 2.0 && area >= 4.0) || area >= 400.0;
+    meshHeightCache.set(mesh, valid);
+    return valid;
+  }
 
   function surfaceHeight(x, z) {
     rayOrigin.set(x, 1000, z);
@@ -311,9 +353,17 @@ export async function loadUnityCampusRouting(modelRoot, buildingRoots, routesUrl
         if (buildingSet.has(node)) { insideBuilding = true; break; }
         if (node === modelRoot) break;
       }
-      if (!insideBuilding) return hit.point.y + ROUTE_LIFT;
+      if (insideBuilding || !isWalkableGroundMesh(hit.object)) continue;
+
+      if (hit.face) {
+        normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+        worldNormal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+        if (worldNormal.y < 0.7) continue;
+      }
+
+      return hit.point.y + ROUTE_LIFT;
     }
-    return 0.45;
+    return ROUTE_LIFT;
   }
 
   const routes = new Map();
@@ -321,10 +371,28 @@ export async function loadUnityCampusRouting(modelRoot, buildingRoots, routesUrl
     if (!Array.isArray(route.corners) || route.corners.length < 2) continue;
     const webName = route.webObjectName ?? route.buildingObjectName;
     if (!webName || !buildingRoots.has(webName)) continue;
-    const points = route.corners.map((corner) => {
-      const transformed = transform({ x: Number(corner.x), z: Number(corner.z) });
-      return new THREE.Vector3(transformed.x, surfaceHeight(transformed.x, transformed.y), transformed.y);
-    });
+
+    const projected = route.corners.map((corner) =>
+      transform({ x: Number(corner.x), z: Number(corner.z) })
+    );
+
+    const points = [];
+    for (let i = 0; i < projected.length; i++) {
+      const current = projected[i];
+      if (i > 0) {
+        const prev = projected[i - 1];
+        const segLen = Math.hypot(current.x - prev.x, current.y - prev.y);
+        const steps = Math.max(1, Math.ceil(segLen / 3.0));
+        for (let s = 1; s < steps; s++) {
+          const t = s / steps;
+          const ix = prev.x + (current.x - prev.x) * t;
+          const iz = prev.y + (current.y - prev.y) * t;
+          points.push(new THREE.Vector3(ix, surfaceHeight(ix, iz), iz));
+        }
+      }
+      points.push(new THREE.Vector3(current.x, surfaceHeight(current.x, current.y), current.y));
+    }
+
     routes.set(webName, points);
   }
 
