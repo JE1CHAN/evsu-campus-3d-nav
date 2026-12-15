@@ -57,10 +57,11 @@ The Unity project can export its NavMesh-generated route corners for the web map
 2. Select `Tools > E-KLIK > Export Gate Routes`.
 3. Check the Console for any destinations that could not be routed. Successful routes are written
    to `frontend/models/campus-routes.unity.json`; the export also includes Unity building landmarks
-   to help align the Unity scene with the web model. The JSON is an intermediate export; it is not
-   consumed by the web viewer until its coordinates have been aligned to the GLB.
-4. Compare the exported landmarks with `frontend/models/campus.glb` before wiring the routes into
-   the viewer.
+   to help align the Unity scene with the web model.
+4. The web viewer loads `campus-routes.unity.json` automatically. It aligns the Unity and GLB
+   coordinate systems using at least three exported building landmarks, then draws the exported
+   NavMesh corners. If the file is missing or cannot be aligned, the existing GLB surface fallback
+   remains available.
 
 ## Step 4 — Export `.glb` from Blender
 
