@@ -243,11 +243,11 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
     routeGroup = new THREE.Group();
 
     const glow = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, segments, radius * 0.006, 8, false),
+      new THREE.TubeGeometry(curve, segments, radius * 0.003, 8, false),
       new THREE.MeshBasicMaterial({ color: 0xf5c400, transparent: true, opacity: 0.24, depthWrite: false }),
     );
     const trail = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, segments, radius * 0.002, 6, false),
+      new THREE.TubeGeometry(curve, segments, radius * 0.001, 6, false),
       new THREE.MeshBasicMaterial({ color: 0xffe15a, depthWrite: false }),
     );
     glow.renderOrder = trail.renderOrder = 3;

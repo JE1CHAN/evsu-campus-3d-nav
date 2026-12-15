@@ -57,8 +57,12 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
             show_on_map=context.show_on_map() if reply.matched else None,
         )
 
-    # TODO(team): Gemini path. The key is read on the server only (GEMINI_API_KEY in .env).
-    prompt = build_prompt(payload.question, context.to_prompt_text())
+    map_target = context.show_on_map()
+    prompt = build_prompt(
+        payload.question,
+        context.to_prompt_text(),
+        map_target.name if map_target else None,
+    )
 
     try:
         answer = ask_gemini(prompt)
@@ -66,4 +70,4 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
         # 502 = our upstream (Gemini) failed; the client's request itself was fine.
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    return ChatResponse(answer=answer, sources=context.to_sources(), show_on_map=context.show_on_map())
+    return ChatResponse(answer=answer, sources=context.to_sources(), show_on_map=map_target)

@@ -162,6 +162,7 @@ def test_chat_returns_answer_sources_and_logs_query(client):
 
     # RAG: the DB row must have been injected into the prompt Gemini receives
     assert "Computer Laboratory 1" in client.captured["prompt"]
+    assert '[MAP ACTION] The chat displays a "Show IT Building on map" button.' in client.captured["prompt"]
     # ML feed: the question must be logged
     with TestSession() as db:
         assert db.scalars(select(SearchLog.user_query)).all() == ["Where is the computer laboratory?"]
