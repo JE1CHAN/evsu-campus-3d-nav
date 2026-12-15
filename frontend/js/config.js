@@ -13,6 +13,7 @@ export const config = {
 
   apiBase: '/api',                // same origin when FastAPI serves the frontend
   modelUrl: 'models/campus.glb',
+  routesUrl: 'models/campus-routes.unity.json',
   buildingPrefix: 'building_',
 
   defaultTheme: 'light',          // a kiosk starts light; the idle reset returns to this

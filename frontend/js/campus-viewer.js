@@ -19,7 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { config, prefersReducedMotion } from './config.js';
-import { createCampusRouting } from './campus-routing.js';
+import { createCampusRouting, loadUnityCampusRouting } from './campus-routing.js';
 
 const CLICK_MOVE_TOLERANCE_PX = 5; // pointer moved more than this = it was a drag, not a tap
 const INTRO_MS = 800;
@@ -375,12 +375,23 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
             scene.add(modelRoot);
             indexBuildings();
             findGround();
-            campusRouting = createCampusRouting(modelRoot, buildingRoots, getBuildingBounds);
-            frameModel(modelRoot);
-            if (theme) this.applyTheme(theme);
-            draco.dispose();
-            console.info('Clickable buildings:', [...buildingRoots.keys()]);
-            resolve({ buildings: buildingRoots.size });
+            Promise.resolve(loadUnityCampusRouting(modelRoot, buildingRoots, config.routesUrl))
+              .then((exportedRouting) => {
+                campusRouting = exportedRouting
+                  ?? createCampusRouting(modelRoot, buildingRoots, getBuildingBounds);
+                frameModel(modelRoot);
+                if (theme) this.applyTheme(theme);
+                draco.dispose();
+                console.info('Clickable buildings:', [...buildingRoots.keys()]);
+                console.info('Navigation:', exportedRouting ? 'Unity NavMesh routes' : 'GLB surface fallback');
+                resolve({ buildings: buildingRoots.size });
+              })
+              .catch(() => {
+                campusRouting = createCampusRouting(modelRoot, buildingRoots, getBuildingBounds);
+                frameModel(modelRoot);
+                draco.dispose();
+                resolve({ buildings: buildingRoots.size });
+              });
           },
           (event) => {
             onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);

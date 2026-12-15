@@ -1,0 +1,156 @@
+{
+    "source": "Unity NavMesh",
+    "exportedAtUtc": "2026-12-15T03:14:44.7642811Z",
+    "entrance": {
+        "x": -74.8010025024414,
+        "y": 4.314000129699707,
+        "z": 15.20199966430664
+    },
+    "landmarks": [
+        {
+            "unityObjectName": "Library_Building",
+            "webObjectName": "building_library",
+            "unityPosition": {
+                "x": -34.04199981689453,
+                "y": 0.07975199818611145,
+                "z": 58.305999755859378
+            }
+        },
+        {
+            "unityObjectName": "Saso_Building",
+            "webObjectName": "building_saso",
+            "unityPosition": {
+                "x": 28.090999603271486,
+                "y": 0.31707999110221865,
+                "z": -149.86000061035157
+            }
+        },
+        {
+            "unityObjectName": "OldTechnology_Building",
+            "webObjectName": "building_old_technology",
+            "unityPosition": {
+                "x": 19.5,
+                "y": 4.03000020980835,
+                "z": -54.400001525878909
+            }
+        },
+        {
+            "unityObjectName": "Gym_Building",
+            "webObjectName": "building_gym",
+            "unityPosition": {
+                "x": -13.57349967956543,
+                "y": 0.25,
+                "z": 218.8804168701172
+            }
+        },
+        {
+            "unityObjectName": "canteen_Building",
+            "webObjectName": "building_canteen",
+            "unityPosition": {
+                "x": -13.850000381469727,
+                "y": 2.1500000953674318,
+                "z": 111.69000244140625
+            }
+        },
+        {
+            "unityObjectName": "BusinessManagement_Building",
+            "webObjectName": "building_business_management",
+            "unityPosition": {
+                "x": -60.75,
+                "y": 4.039912223815918,
+                "z": 33.75
+            }
+        },
+        {
+            "unityObjectName": "InformationTechnology_Building",
+            "webObjectName": "building_it",
+            "unityPosition": {
+                "x": -179.3000030517578,
+                "y": 0.10000000149011612,
+                "z": 104.30000305175781
+            }
+        },
+        {
+            "unityObjectName": "ResearchDevelopment_Building",
+            "webObjectName": "building_research_development",
+            "unityPosition": {
+                "x": 52.61000061035156,
+                "y": 0.5,
+                "z": 70.6500015258789
+            }
+        },
+        {
+            "unityObjectName": "Academic_Building",
+            "webObjectName": "building_academic",
+            "unityPosition": {
+                "x": 17.399999618530275,
+                "y": 9.300000190734864,
+                "z": 52.20000076293945
+            }
+        },
+        {
+            "unityObjectName": "Admin_Building",
+            "webObjectName": "building_admin",
+            "unityPosition": {
+                "x": -50.09000015258789,
+                "y": 2.5,
+                "z": -25.440000534057618
+            }
+        },
+        {
+            "unityObjectName": "Technology_Building",
+            "webObjectName": "building_technology",
+            "unityPosition": {
+                "x": -47.52899932861328,
+                "y": -0.1899999976158142,
+                "z": 86.66300201416016
+            }
+        },
+        {
+            "unityObjectName": "ROTC&SSG_Building",
+            "webObjectName": "building_rotc_ssg",
+            "unityPosition": {
+                "x": 35.4900016784668,
+                "y": 0.4099999964237213,
+                "z": 97.68000030517578
+            }
+        },
+        {
+            "unityObjectName": "AlumniOffice",
+            "webObjectName": "building_alumni_office",
+            "unityPosition": {
+                "x": -50.779998779296878,
+                "y": 2.6100001335144045,
+                "z": -25.90999984741211
+            }
+        },
+        {
+            "unityObjectName": "GuardHouse",
+            "webObjectName": "building_guardhouse",
+            "unityPosition": {
+                "x": -69.76000213623047,
+                "y": 2.4800000190734865,
+                "z": 0.8899998664855957
+            }
+        },
+        {
+            "unityObjectName": "Stage",
+            "webObjectName": "building_stage",
+            "unityPosition": {
+                "x": 38.150001525878909,
+                "y": 1.1699999570846558,
+                "z": -16.81999969482422
+            }
+        },
+        {
+            "unityObjectName": "MaintenanceOffice",
+            "webObjectName": "building_maintenance_office",
+            "unityPosition": {
+                "x": -32.25,
+                "y": 0.03707998991012573,
+                "z": 109.66999816894531
+            }
+        }
+    ],
+    "routes": []
+}
