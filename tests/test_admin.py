@@ -359,10 +359,21 @@ def test_kiosk_directory_admin_updates_canonical_rooms_and_offices(admin):
     assert added_room.status_code == 201
 
     staff_id = directory_office["staff"][0]["id"]
-    assert admin.patch(
+    updated_staff = admin.patch(
         f"/api/admin/directory/staff/{staff_id}",
-        json={"name": "ENGR. UPDATED", "position": "Department Head"},
-    ).status_code == 200
+        json={
+            "name": "ENGR. UPDATED",
+            "position": "Department Head",
+            "specializations": [" Networking ", "Computer Programming"],
+            "education": ["BS Information Technology"],
+        },
+    )
+    assert updated_staff.status_code == 200
+    assert updated_staff.json()["specializations"] == [
+        "Networking",
+        "Computer Programming",
+    ]
+    assert updated_staff.json()["education"] == ["BS Information Technology"]
     added_office = admin.post(
         "/api/admin/directory/offices",
         json={
@@ -379,6 +390,8 @@ def test_kiosk_directory_admin_updates_canonical_rooms_and_offices(admin):
         json={"name": "Staff Member", "rank": "Clerk", "sort_order": 1},
     )
     assert added_staff.status_code == 201
+    assert added_staff.json()["specializations"] == []
+    assert added_staff.json()["education"] == []
 
     detail = admin.get("/api/buildings/by-object/building_it").json()
     room_names = {room["name"] for room in detail["directory_rooms"]}

@@ -6,7 +6,17 @@ Keeping them separate means a DB change doesn't silently change your API.
 """
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -164,6 +174,8 @@ class BuildingDirectoryStaff(Base):
     position: Mapped[str | None] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(254))
     avatar: Mapped[str | None] = mapped_column(String(500))
+    specializations: Mapped[list[str] | None] = mapped_column(JSON)
+    education: Mapped[list[str] | None] = mapped_column(JSON)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     office: Mapped[BuildingDirectoryOffice] = relationship(back_populates="staff")

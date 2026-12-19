@@ -80,6 +80,8 @@ def client(monkeypatch):
                     position="Head, Information Technology Department",
                     email="sample@evsu.edu.ph",
                     avatar="",
+                    specializations=["Networking"],
+                    education=["BS Information Technology"],
                     sort_order=1,
                 )
             ],
@@ -331,6 +333,10 @@ def test_building_by_spline_object_includes_directory_rooms_and_faculty(client):
     assert rooms["ITB 203 - Computer Laboratory"]["floor"] == "2nd Floor"
     assert body["directory_offices"][0]["id"] == "itb-it-faculty"
     assert body["directory_offices"][0]["staff"][0]["email"] == "sample@evsu.edu.ph"
+    assert body["directory_offices"][0]["staff"][0]["specializations"] == ["Networking"]
+    assert body["directory_offices"][0]["staff"][0]["education"] == [
+        "BS Information Technology"
+    ]
 
 
 def test_unknown_building_returns_404(client):

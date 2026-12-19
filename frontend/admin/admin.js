@@ -808,6 +808,8 @@ async function editDirectoryStaff(office, member) {
       { name: 'position', label: 'Position (optional)', maxlength: 200, value: member?.position },
       { name: 'email', label: 'Email (optional)', type: 'email', maxlength: 254, value: member?.email },
       { name: 'avatar', label: 'Photo URL (optional)', maxlength: 500, value: member?.avatar },
+      { name: 'specializations', label: 'Field of specialization (optional)', type: 'textarea', maxlength: 4000, value: member?.specializations?.join('\n'), hint: 'Put each specialization on a separate line.' },
+      { name: 'education', label: 'Educational background (optional)', type: 'textarea', maxlength: 4000, value: member?.education?.join('\n'), hint: 'Put each qualification on a separate line.' },
       { name: 'sort_order', label: 'Display order', type: 'number', value: member?.sort_order ?? office.staff.length + 1 },
     ],
     validate: (values) => (
@@ -820,6 +822,8 @@ async function editDirectoryStaff(office, member) {
         position: values.position || null,
         email: values.email || null,
         avatar: values.avatar || null,
+        specializations: values.specializations.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
+        education: values.education.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
         sort_order: Number(values.sort_order || 0),
       };
       return member

@@ -1,5 +1,5 @@
 -- Add Prof. Marc Fritz Y. Aseo to the IT Faculty directory without reseeding campus data.
--- Safe to rerun. Run after seed_real_buildings.sql has created the IT Faculty office.
+-- Safe to rerun. Ensure the IT Faculty office and profile-detail columns exist first.
 USE evsu_navigator;
 
 DROP PROCEDURE IF EXISTS add_it_instructor_aseo;
@@ -41,14 +41,29 @@ BEGIN
       )
   ) THEN
     INSERT INTO building_directory_staff
-      (office_id, name, staff_rank, position, email, avatar, sort_order)
+      (
+        office_id,
+        name,
+        staff_rank,
+        position,
+        email,
+        avatar,
+        specializations,
+        education,
+        sort_order
+      )
     VALUES (
       'itb-it-faculty',
       'PROF. MARC FRITZ Y. ASEO',
       'Instructor I',
       'Information Technology Department',
       'marcfritz.aseo@evsu.edu.ph',
-      '/assets/faculty_pics/MARC%20FRITZ%20Y.%20ASEO.JPG',
+      '/assets/faculty_pics/marc-fritz-y-aseo-avatar.jpg',
+      JSON_ARRAY('Computer Programming', 'Networking'),
+      JSON_ARRAY(
+        'Master of Science in Information Technology 18 units (Present)',
+        'Bachelor of Science in Information Technology'
+      ),
       2
     );
   END IF;

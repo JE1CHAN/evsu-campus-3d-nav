@@ -338,6 +338,8 @@ def _directory_staff_out(staff: BuildingDirectoryStaff) -> DirectoryStaffAdminOu
         position=staff.position,
         email=staff.email,
         avatar=staff.avatar,
+        specializations=staff.specializations or [],
+        education=staff.education or [],
         sort_order=staff.sort_order,
     )
 

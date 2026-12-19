@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS building_directory_staff (
   position     VARCHAR(200) NULL,
   email        VARCHAR(254) NULL,
   avatar       VARCHAR(500) NULL,
+  specializations JSON NULL,
+  education    JSON NULL,
   sort_order   INT NOT NULL DEFAULT 0,
   PRIMARY KEY (id),
   KEY idx_building_directory_staff_office (office_id, sort_order),

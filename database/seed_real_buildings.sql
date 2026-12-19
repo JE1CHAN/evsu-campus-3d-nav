@@ -164,7 +164,7 @@ INSERT INTO building_directory_staff (office_id, name, staff_rank, position, ema
   ('itb-accounting', 'CAMPUS ACCOUNTANT (PLACEHOLDER)', 'Administrative Officer', 'Accounting Office', 'accounting@evsu.edu.ph', '', 1),
   ('itb-accounting', 'ACCOUNTING STAFF (PLACEHOLDER)', 'Administrative Staff', 'Student Ledgers & Billing', 'accounting.staff@evsu.edu.ph', '', 2),
   ('itb-it-faculty', 'ENGR. JOSEPH JAYMEL S. MORPOS', 'Assistant Professor I', 'Head, Information Technology Department', 'josephjaymel.morpos@evsu.edu.ph', '', 1),
-  ('itb-it-faculty', 'PROF. MARC FRITZ Y. ASEO', 'Instructor I', 'Information Technology Department', 'marcfritz.aseo@evsu.edu.ph', '/assets/faculty_pics/MARC%20FRITZ%20Y.%20ASEO.JPG', 2),
+  ('itb-it-faculty', 'PROF. MARC FRITZ Y. ASEO', 'Instructor I', 'Information Technology Department', 'marcfritz.aseo@evsu.edu.ph', '/assets/faculty_pics/marc-fritz-y-aseo-avatar.jpg', 2),
   ('itb-it-faculty', 'IT FACULTY MEMBER 2 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty2@evsu.edu.ph', '', 3),
   ('itb-it-faculty', 'IT FACULTY MEMBER 3 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty3@evsu.edu.ph', '', 4),
   ('itb-it-faculty', 'IT FACULTY MEMBER 4 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty4@evsu.edu.ph', '', 5),
@@ -178,3 +178,12 @@ INSERT INTO building_directory_staff (office_id, name, staff_rank, position, ema
   ('rotc-office', 'ROTC COMMANDANT (PLACEHOLDER)', 'ROTC Officer', 'ROTC Unit', 'rotc@evsu.edu.ph', '', 1),
   ('tech-ind-office', 'IND. TECH. DEPT. HEAD (PLACEHOLDER)', 'Assistant Professor', 'Head, Industrial Technology Department', 'indtech@evsu.edu.ph', '', 1),
   ('tech-ind-office', 'IND. TECH. FACULTY 1 (PLACEHOLDER)', 'Instructor I', 'Industrial Technology Department', 'indtech.faculty1@evsu.edu.ph', '', 2);
+
+UPDATE building_directory_staff
+SET specializations = JSON_ARRAY('Computer Programming', 'Networking'),
+    education = JSON_ARRAY(
+      'Master of Science in Information Technology 18 units (Present)',
+      'Bachelor of Science in Information Technology'
+    )
+WHERE office_id = 'itb-it-faculty'
+  AND email = 'marcfritz.aseo@evsu.edu.ph';

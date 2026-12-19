@@ -14,6 +14,8 @@ mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rer
 # WARNING: deletes existing buildings, directory rooms/offices/staff, and faculty.
 # Preserves search logs and trending FAQs.
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
+# Add profile detail fields and populate the IT instructor profile (safe to rerun).
+mysql -u root -p evsu_navigator < database/migrate_faculty_profiles.sql
 # Add the IT instructor without reseeding existing campus data (safe to rerun).
 mysql -u root -p evsu_navigator < database/add_it_instructor_aseo.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
@@ -49,6 +51,8 @@ cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
 # Optional: load real Unity building names and building-panel directory data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
+# Add profile detail fields and populate the IT instructor profile (safe to rerun).
+cmd /c "mysql -u root -p evsu_navigator < database\migrate_faculty_profiles.sql"
 # Add the IT instructor without reseeding existing campus data (safe to rerun).
 cmd /c "mysql -u root -p evsu_navigator < database\add_it_instructor_aseo.sql"
 # Fill missing descriptions and refresh the confirmed IT/Admin building descriptions.
@@ -229,13 +233,16 @@ assigned to their directory rooms. Building names can change without breaking th
 Rooms and Offices tabs each have one Add button for their active section. Faculty room
 assignments now point to the canonical building-panel room listings.
 Services are grouped into office tabs so staff can focus on one office at a time.
+Directory faculty and staff profiles are clickable in the building panel; admins can edit
+specializations and educational background as separate lists.
 
 1. For a new database, run `database/schema.sql`. For an existing database, run
    `database/admin.sql` to add the event visibility column (safe to rerun).
    Before deploying this version to an existing database, back it up and run
    `database/migrate_rooms_to_building_directory_rooms.sql`. It stops if `rooms` contains data
    or faculty room assignments exist. If either check fails, stop and prepare a data-specific
-   migration instead of dropping those records.
+   migration instead of dropping those records. Existing databases must also run
+   `database/migrate_faculty_profiles.sql` to add the profile-detail columns before deployment.
 2. Set `ADMIN_PASSWORD` in `.env` to a long, unique password. The admin API remains disabled
    when it is empty. `ADMIN_SECRET` is optional; set a random secret to independently sign
    session cookies. Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).

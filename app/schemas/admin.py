@@ -88,6 +88,8 @@ class DirectoryStaffIn(BaseModel):
     position: str | None = Field(None, max_length=200)
     email: str | None = Field(None, max_length=254)
     avatar: str | None = Field(None, max_length=500)
+    specializations: list[str] = Field(default_factory=list, max_length=50)
+    education: list[str] = Field(default_factory=list, max_length=50)
     sort_order: int = Field(default=0, ge=0)
 
     @field_validator("name")
@@ -103,6 +105,11 @@ class DirectoryStaffIn(BaseModel):
     def trim_optional(cls, value: str | None) -> str | None:
         return _clean(value)
 
+    @field_validator("specializations", "education")
+    @classmethod
+    def trim_profile_details(cls, values: list[str]) -> list[str]:
+        return [value.strip() for value in values if value.strip()]
+
 
 class DirectoryStaffPatch(BaseModel):
     name: str | None = Field(None, max_length=150)
@@ -110,6 +117,8 @@ class DirectoryStaffPatch(BaseModel):
     position: str | None = Field(None, max_length=200)
     email: str | None = Field(None, max_length=254)
     avatar: str | None = Field(None, max_length=500)
+    specializations: list[str] | None = Field(None, max_length=50)
+    education: list[str] | None = Field(None, max_length=50)
     sort_order: int | None = Field(None, ge=0)
 
     @field_validator("name")
@@ -124,6 +133,13 @@ class DirectoryStaffPatch(BaseModel):
     def trim_optional(cls, value: str | None) -> str | None:
         return _clean(value)
 
+    @field_validator("specializations", "education")
+    @classmethod
+    def trim_profile_details(cls, values: list[str] | None) -> list[str] | None:
+        if values is None:
+            return None
+        return [value.strip() for value in values if value.strip()]
+
 
 class DirectoryStaffAdminOut(BaseModel):
     id: int
@@ -132,6 +148,8 @@ class DirectoryStaffAdminOut(BaseModel):
     position: str | None
     email: str | None
     avatar: str | None
+    specializations: list[str]
+    education: list[str]
     sort_order: int
 
 
