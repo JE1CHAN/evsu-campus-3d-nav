@@ -121,13 +121,12 @@ function renderRoomsList(rooms) {
 export function renderBuildingDirectorySections(
   containerEl,
   directoryOffices = [],
-  directoryRooms = [],
-  fallbackRooms = []
+  directoryRooms = []
 ) {
   if (!containerEl) return;
 
   const offices = directoryOffices || [];
-  const rooms = directoryRooms.length ? directoryRooms : fallbackRooms;
+  const rooms = directoryRooms || [];
 
   const officeById = new Map(offices.map((o) => [o.id, o]));
 

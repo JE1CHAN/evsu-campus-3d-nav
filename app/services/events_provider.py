@@ -52,6 +52,26 @@ def _match_building(location_text: str, buildings: list[Building]) -> Building |
     return best_match
 
 
+def _google_event_building(
+    event: dict[str, Any],
+    location: str,
+    buildings: list[Building],
+) -> Building | None:
+    extended = event.get("extendedProperties")
+    private = extended.get("private") if isinstance(extended, dict) else None
+    raw_building_id = private.get("evsuBuildingId") if isinstance(private, dict) else None
+    if raw_building_id is not None:
+        try:
+            building_id = int(raw_building_id)
+        except (TypeError, ValueError):
+            building_id = None
+        if building_id is not None:
+            building = next((item for item in buildings if item.id == building_id), None)
+            if building:
+                return building
+    return _match_building(location, buildings)
+
+
 def _infer_category(title: str, description: str) -> str:
     content = f"{title} {description}".lower()
     if any(
@@ -240,7 +260,7 @@ def _google_items(
         if starts_at is None:
             continue
 
-        matched = _match_building(location, buildings)
+        matched = _google_event_building(event, location, buildings)
         tentative = (
             not saso_confirmed
             or event.get("status") == "tentative"

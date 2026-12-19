@@ -22,11 +22,6 @@ class Building(Base):
     spline_object_name: Mapped[str | None] = mapped_column(String(100), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
 
-    rooms: Mapped[list["Room"]] = relationship(
-        back_populates="building",
-        cascade="all, delete-orphan",
-        order_by="Room.room_number",
-    )
     directory_rooms: Mapped[list["BuildingDirectoryRoom"]] = relationship(
         back_populates="building",
         cascade="all, delete-orphan",
@@ -121,18 +116,6 @@ class ServiceGuide(Base):
     steps_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
 
 
-class Room(Base):
-    __tablename__ = "rooms"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    building_id: Mapped[int] = mapped_column(ForeignKey("buildings.id", ondelete="CASCADE"))
-    room_number: Mapped[str] = mapped_column(String(30))
-    purpose: Mapped[str | None] = mapped_column(String(255))
-
-    building: Mapped[Building] = relationship(back_populates="rooms")
-    faculty: Mapped[list["Faculty"]] = relationship(back_populates="room")
-
-
 class BuildingDirectoryRoom(Base):
     __tablename__ = "building_directory_rooms"
 
@@ -143,8 +126,11 @@ class BuildingDirectoryRoom(Base):
     name: Mapped[str] = mapped_column(String(255))
     floor: Mapped[str] = mapped_column(String(60), default="")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
-
     building: Mapped[Building] = relationship(back_populates="directory_rooms")
+    faculty: Mapped[list["Faculty"]] = relationship(
+        back_populates="room",
+        order_by="Faculty.name",
+    )
 
 
 class BuildingDirectoryOffice(Base):
@@ -189,10 +175,12 @@ class Faculty(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(150))
     department: Mapped[str] = mapped_column(String(120))
-    room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id", ondelete="SET NULL"))
+    room_id: Mapped[int | None] = mapped_column(
+        ForeignKey("building_directory_rooms.id", ondelete="SET NULL")
+    )
     schedule: Mapped[str | None] = mapped_column(Text)
 
-    room: Mapped[Room | None] = relationship(back_populates="faculty")
+    room: Mapped[BuildingDirectoryRoom | None] = relationship(back_populates="faculty")
 
 
 class SearchLog(Base):

@@ -67,7 +67,7 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
     try:
         answer = ask_gemini(prompt)
     except GeminiError as exc:
-        # 502 = our upstream (Gemini) failed; the client's request itself was fine.
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # Gemini is temporarily unavailable; the client's request itself was fine.
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return ChatResponse(answer=answer, sources=context.to_sources(), show_on_map=map_target)

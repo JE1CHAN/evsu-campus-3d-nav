@@ -255,8 +255,10 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     history.push({ role: 'bot', text: answer });
     // No match on the server (no sources, nothing to show): offer the suggestions again.
     const noMatch = !reply || (!reply.showOnMap && reply.sources.length === 0);
+    const trendingRequest = loadTrendingQuestions();
     const { poses } = config;
     const pose = !reply || noMatch ? poses.noAnswer : reply.showOnMap ? poses.show : poses.success;
+    if (noMatch) await trendingRequest;
     await addBot(answer, { message: typing, pose, showOnMap: reply?.showOnMap ?? null, withChips: noMatch, token });
   }
 

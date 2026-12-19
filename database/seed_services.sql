@@ -50,7 +50,7 @@ FROM (
     '1,2,3,4,5' AS open_days,
     'Ground Floor, Registrar Windows 1–4' AS room_or_floor,
     1 AS sort_order,
-    'Administration Building' AS building_name
+    'IT Building' AS building_name
   UNION ALL SELECT
     'saso',
     'Student Affairs and Services Office (SASO)',
@@ -60,7 +60,7 @@ FROM (
     8,
     17,
     '1,2,3,4,5',
-    'Student Services Wing, Room 102',
+    '1st Floor, Student Services Wing, Room 102',
     2,
     'SASO Building'
   UNION ALL SELECT
@@ -74,7 +74,7 @@ FROM (
     '1,2,3,4,5',
     'Ground Floor, Cashier Windows',
     3,
-    'Administration Building'
+    'IT Building'
   UNION ALL SELECT
     'library',
     'Campus Library',
@@ -110,7 +110,7 @@ FROM (
     '1,2,3,4,5',
     'Ground Floor, Clinic Room',
     6,
-    NULL
+    'Business Management Building'
 ) AS seed
 LEFT JOIN buildings ON buildings.name = seed.building_name;
 

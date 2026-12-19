@@ -253,11 +253,13 @@ const toInput = (iso) => {
   );
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 };
+const manilaTimestamp = (value) => new Date(`${value}:00+08:00`).getTime();
 
 // --- views ---------------------------------------------------------------------------------
 const view = $('#view');
 let current = 'events';
 let buildingsCache = [];
+let serviceOfficeId = null;
 
 async function loadBuildings() { buildingsCache = await api('GET', '/buildings'); return buildingsCache; }
 const buildingOptions = (blank) => [...(blank ? [{ value: '', label: blank }] : []), ...buildingsCache.map((b) => ({ value: b.id, label: b.name }))];
@@ -316,12 +318,13 @@ async function viewEvents() {
   const upcoming = events.filter((e) => !isPast(e)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const past = events.filter(isPast);
 
-  const add = isConnectedFeed ? null : withIcon('plus', 'Add event', 'btn btn--solid');
-  add?.addEventListener('click', () => editEvent());
+  const canAddGoogleEvent = isConnectedFeed && feed.source === 'google_calendar';
+  const add = isConnectedFeed && !canAddGoogleEvent ? null : withIcon('plus', 'Add event', 'btn btn--solid');
+  add?.addEventListener('click', () => editEvent(undefined, canAddGoogleEvent));
   const nodes = [titleBar('Events', ...(add ? [add] : []))];
   if (isConnectedFeed) {
     const note = feed.source === 'google_calendar'
-      ? 'Timed Google Calendar events can be edited here. All Google Calendar events can be deleted after confirmation; add new events or edit all-day details in Google Calendar.'
+      ? 'Google Calendar events can be added here; timed events can also be edited. All-day event details must be edited in Google Calendar. Deletion is permanent.'
       : 'Events from the connected calendar are read-only here.';
     nodes.push(el(
       'p',
@@ -417,17 +420,18 @@ function eventRow(e) {
   return li;
 }
 
-async function editEvent(e) {
-  const googleEvent = e?.source === 'google_calendar';
+async function editEvent(e, createGoogleEvent = false) {
+  const googleEvent = createGoogleEvent || e?.source === 'google_calendar';
+  const isAdding = !e;
   const fields = [
     { name: 'title', label: 'Title', maxlength: 200, value: e?.title, autocomplete: 'off' },
     { name: 'category', label: 'Type', type: 'select', options: [{ value: 'event', label: 'Event' }, { value: 'announcement', label: 'Announcement' }], value: e?.category ?? 'event' },
     { name: 'starts_at', label: 'Starts', type: 'datetime-local', value: toInput(e?.starts_at) },
     { name: 'ends_at', label: googleEvent ? 'Ends' : 'Ends (optional)', type: 'datetime-local', value: toInput(e?.ends_at) },
-    ...(googleEvent ? [] : [
-      { name: 'building_id', label: 'Building (optional)', type: 'select', options: buildingOptions('No building'), value: e?.building_id ?? '', hint: 'Choose one and the kiosk can show the event on the map.' },
-    ]),
-    { name: 'location_text', label: 'Place (optional)', maxlength: 160, value: e?.location_text, hint: 'For spots that are not a building, such as "Covered court".', autocomplete: 'off' },
+    ...(!googleEvent || isAdding ? [
+      { name: 'building_id', label: 'Building (optional)', type: 'select', options: buildingOptions('No building selected'), value: e?.building_id ?? '', hint: 'Choose a campus building, then enter the room or venue below.' },
+    ] : []),
+    { name: 'location_text', label: isAdding ? 'Room or venue (optional)' : 'Place (optional)', maxlength: 160, value: e?.location_text, hint: isAdding ? 'Enter a room number or venue name, such as "Room 101" or "Covered court".' : 'For spots that are not a building, such as "Covered court".', autocomplete: 'off' },
     { name: 'description', label: 'Details (optional)', type: 'textarea', maxlength: 4000, value: e?.description },
     ...(googleEvent ? [] : [
       { name: 'organizer', label: 'Organizer', maxlength: 120, value: e?.organizer ?? 'SASO', autocomplete: 'off' },
@@ -442,47 +446,46 @@ async function editEvent(e) {
   const saved = await formDialog({
     title: e ? 'Edit event' : 'Add event', okLabel: e ? 'Save changes' : 'Add event',
     fields,
+    onBuilt: (f) => {
+      if (isAdding) f.starts_at.input.min = toInput(new Date().toISOString());
+    },
     validate: (v) => {
       if (!v.title.trim()) return { field: 'title', message: 'Enter a title.' };
       if (!v.starts_at) return { field: 'starts_at', message: 'Choose a start date and time.' };
+      if (isAdding) {
+        const startsAt = manilaTimestamp(v.starts_at);
+        if (!Number.isFinite(startsAt) || startsAt <= Date.now()) {
+          return { field: 'starts_at', message: 'Choose a start date and time in the future.' };
+        }
+      }
       if (googleEvent && !v.ends_at) return { field: 'ends_at', message: 'Choose an end date and time.' };
       if (v.ends_at && v.ends_at < v.starts_at) return { field: 'ends_at', message: 'The end time is before the start.' };
     },
     submit: (v) => {
       const body = { ...v, ends_at: v.ends_at || null };
       if (googleEvent) {
+        if (!e) {
+          body.building_id = v.building_id ? Number(v.building_id) : null;
+          return api('POST', '/events/google-calendar', body);
+        }
         return api('PUT', `/events/google-calendar/${encodeURIComponent(e.id)}`, body);
       }
       body.building_id = v.building_id ? Number(v.building_id) : null;
       return e ? api('PUT', `/events/${e.id}`, body) : api('POST', '/events', body);
     },
   });
-  if (saved) { toast(e ? 'Event saved.' : 'Event added.'); show('events'); }
+  if (saved) {
+    toast(googleEvent
+      ? (e ? 'Google Calendar event updated.' : 'Google Calendar event added.')
+      : (e ? 'Event saved.' : 'Event added.'));
+    show('events');
+  }
 }
 
 // ---- Rooms & offices ----
 let roomFilter = '';
-let roomMode = 'physical';
+let directorySection = 'rooms';
 let directoryStaffOfficeId = null;
-
-function roomModeTabs() {
-  const tabs = el('div', 'subtabs');
-  for (const [mode, label] of [
-    ['physical', 'Room & faculty records'],
-    ['directory', 'Kiosk directory'],
-  ]) {
-    const tab = el('button', 'subtab', label);
-    tab.type = 'button';
-    tab.setAttribute('aria-pressed', String(roomMode === mode));
-    tab.addEventListener('click', () => {
-      roomMode = mode;
-      directoryStaffOfficeId = null;
-      show('rooms');
-    });
-    tabs.append(tab);
-  }
-  return tabs;
-}
 
 function roomBuildingFilter(label) {
   const filter = el('div', 't-input control');
@@ -506,107 +509,57 @@ function roomBuildingFilter(label) {
 async function viewRooms() {
   if (directoryStaffOfficeId) {
     await viewDirectoryStaff();
-  } else if (roomMode === 'directory') {
-    await viewKioskDirectory();
   } else {
-    await viewPhysicalRooms();
+    await viewKioskDirectory();
   }
-}
-
-async function viewPhysicalRooms() {
-  const rooms = await api('GET', `/rooms${roomFilter ? `?building_id=${roomFilter}` : ''}`);
-  const filter = roomBuildingFilter('Show room records in');
-  const add = withIcon('plus', 'Add room or office', 'btn btn--solid');
-  add.addEventListener('click', () => editRoom());
-  const nodes = [
-    titleBar('Rooms & offices', filter, add),
-    roomModeTabs(),
-    el('p', 'muted', 'These room records can be assigned to faculty and are used as fallback room data in the kiosk.'),
-  ];
-  nodes.push(rooms.length ? rowsOf(rooms, roomRow) : emptyState(roomFilter ? 'No rooms in this building yet.' : 'No rooms yet. Add the first one.'));
-  mount(...nodes);
-}
-
-function roomRow(r) {
-  const li = el('li', 'row');
-  const info = el('div');
-  info.append(el('p', 'row__title', r.purpose ? `${r.room_number}: ${r.purpose}` : r.room_number));
-  const meta = el('div', 'row__meta');
-  meta.append(metaItem('building-2', r.building_name));
-  if (r.faculty.length) meta.append(metaItem('users', r.faculty.join(', ')));
-  info.append(meta);
-  const actions = el('div', 'row__actions');
-  const edit = withIcon('pencil', 'Edit'); edit.setAttribute('aria-label', `Edit ${r.room_number} in ${r.building_name}`);
-  const del = withIcon('trash-2', 'Delete'); del.setAttribute('aria-label', `Delete ${r.room_number} in ${r.building_name}`);
-  edit.addEventListener('click', () => editRoom(r));
-  del.addEventListener('click', async () => {
-    const people = r.faculty.length ? ` ${r.faculty.join(', ')} will stay in the system but will no longer have a room.` : '';
-    if (!await confirmDialog({ title: 'Delete this room?', text: `Room ${r.room_number} in ${r.building_name} will be removed.${people} If the office only moved, use Edit and change the building instead.`, okLabel: 'Delete room' })) return;
-    try { await api('DELETE', `/rooms/${r.id}`); toast('Room deleted.'); show('rooms'); } catch (error) { toast(error.message, 'error'); }
-  });
-  actions.append(edit, del); li.append(info, actions);
-  return li;
-}
-
-async function editRoom(r) {
-  const saved = await formDialog({
-    title: r ? 'Edit room or office' : 'Add room or office', okLabel: r ? 'Save changes' : 'Add room',
-    fields: [
-      { name: 'building_id', label: 'Building', type: 'select', options: buildingOptions(r ? null : 'Choose a building'), value: r?.building_id ?? (roomFilter || ''), hint: r ? 'Change this to move the room or office to another building.' : undefined },
-      { name: 'room_number', label: 'Room number or name', maxlength: 30, value: r?.room_number, autocomplete: 'off' },
-      { name: 'purpose', label: 'What it is (optional)', maxlength: 255, value: r?.purpose, hint: 'For example "Registrar" or "Computer Laboratory 1".', autocomplete: 'off' },
-    ],
-    onBuilt: (f) => {
-      if (!r) return;
-      const hint = f.building_id.hintEl;
-      const base = hint.textContent;
-      const update = () => {
-        const moved = Number(f.building_id.input.value) !== r.building_id;
-        const to = buildingsCache.find((b) => String(b.id) === f.building_id.input.value)?.name;
-        hint.textContent = moved && to
-          ? `Moves from ${r.building_name} to ${to}.${r.faculty.length ? ` ${r.faculty.join(', ')} move with it.` : ''}`
-          : base;
-      };
-      f.building_id.input.addEventListener('change', update);
-    },
-    validate: (v) => {
-      if (!v.building_id) return { field: 'building_id', message: 'Choose a building.' };
-      if (!v.room_number.trim()) return { field: 'room_number', message: 'Enter a room number or name.' };
-    },
-    submit: (v) => {
-      const body = { building_id: Number(v.building_id), room_number: v.room_number, purpose: v.purpose };
-      return r ? api('PATCH', `/rooms/${r.id}`, body) : api('POST', '/rooms', body);
-    },
-  });
-  if (saved) { toast(r ? 'Room saved.' : 'Room added.'); show('rooms'); }
 }
 
 async function viewKioskDirectory() {
   const query = roomFilter ? `?building_id=${roomFilter}` : '';
-  const [rooms, offices] = await Promise.all([
-    api('GET', `/directory/rooms${query}`),
-    api('GET', `/directory/offices${query}`),
-  ]);
+  const items = directorySection === 'rooms'
+    ? await api('GET', `/directory/rooms${query}`)
+    : await api('GET', `/directory/offices${query}`);
   const filter = roomBuildingFilter('Filter kiosk directory by building');
-  const addRoom = withIcon('plus', 'Add kiosk room');
-  addRoom.addEventListener('click', () => editDirectoryRoom());
-  const addOffice = withIcon('plus', 'Add kiosk office', 'btn btn--solid');
-  addOffice.addEventListener('click', () => editDirectoryOffice());
+  const isRoomSection = directorySection === 'rooms';
+  const add = withIcon('plus', isRoomSection ? 'Add room' : 'Add office', 'btn btn--solid');
+  add.addEventListener('click', () => {
+    if (isRoomSection) editDirectoryRoom();
+    else editDirectoryOffice();
+  });
+  const sectionTabs = directorySectionTabs();
+  const heading = isRoomSection ? `Rooms (${items.length})` : `Offices (${items.length})`;
+  const itemRows = isRoomSection
+    ? items.length
+      ? rowsOf(items, directoryRoomRow)
+      : el('p', 'empty', 'No kiosk rooms listed for this building.')
+    : items.length
+      ? rowsOf(items, directoryOfficeRow)
+      : el('p', 'empty', 'No kiosk offices listed for this building.');
 
   const nodes = [
-    titleBar('Kiosk directory', filter, addRoom, addOffice),
-    roomModeTabs(),
+    titleBar('Kiosk directory', filter, add),
+    sectionTabs,
     el('p', 'muted', 'These rooms, offices, floors, and staff appear in the kiosk building panel.'),
-    el('h3', 'section-title', `Rooms (${rooms.length})`),
-    rooms.length
-      ? rowsOf(rooms, directoryRoomRow)
-      : el('p', 'empty', 'No kiosk rooms listed for this building.'),
-    el('h3', 'section-title', `Offices (${offices.length})`),
-    offices.length
-      ? rowsOf(offices, directoryOfficeRow)
-      : el('p', 'empty', 'No kiosk offices listed for this building.'),
+    el('h3', 'section-title', heading),
+    itemRows,
   ];
   mount(...nodes);
+}
+
+function directorySectionTabs() {
+  const tabs = el('div', 'subtabs');
+  for (const [section, label] of [['rooms', 'Rooms'], ['offices', 'Offices']]) {
+    const tab = el('button', 'subtab', label);
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', String(directorySection === section));
+    tab.addEventListener('click', () => {
+      directorySection = section;
+      directoryStaffOfficeId = null;
+      show('rooms');
+    });
+    tabs.append(tab);
+  }
+  return tabs;
 }
 
 function directoryRoomRow(room) {
@@ -616,6 +569,7 @@ function directoryRoomRow(room) {
   const meta = el('div', 'row__meta');
   meta.append(metaItem('building-2', room.building_name));
   if (room.floor) meta.append(metaItem('door-open', room.floor));
+  if (room.faculty.length) meta.append(metaItem('users', room.faculty.join(', ')));
   info.append(meta);
 
   const actions = el('div', 'row__actions');
@@ -804,7 +758,7 @@ async function viewDirectoryStaff() {
   add.addEventListener('click', () => editDirectoryStaff(office));
   const nodes = [
     titleBar(`Staff · ${office.name}`, back, add),
-    roomModeTabs(),
+    directorySectionTabs(),
     el('p', 'muted', `These staff members appear in the kiosk listing for ${office.name}.`),
     office.staff.length
       ? rowsOf(office.staff, (member) => directoryStaffRow(office, member))
@@ -918,27 +872,76 @@ async function editBuilding(b) {
 // ---- Services & requirements ----
 async function viewServices() {
   const offices = await api('GET', '/services');
+  if (!offices.length) {
+    serviceOfficeId = null;
+    mount(
+      titleBar('Services & requirements'),
+      el('p', 'muted', 'Edit the service information for each office. Enter each requirement on its own line.'),
+      emptyState('No offices are available to manage yet.'),
+    );
+    return;
+  }
+  const office = offices.find((item) => item.id === serviceOfficeId) ?? offices[0];
+  serviceOfficeId = office.id;
+  renderServices(offices, office);
+}
+
+function renderServices(offices, office) {
   const nodes = [
     titleBar('Services & requirements'),
     el('p', 'muted', 'Edit the service information for each office. Enter each requirement on its own line.'),
+    serviceOfficeTabs(offices, office),
   ];
-  for (const office of offices) {
-    const section = el('section', 'service-office');
-    const head = el('div', 'service-office__head');
-    head.append(el('h3', undefined, office.name));
-    const add = withIcon('plus', 'Add service', 'btn btn--solid');
-    add.addEventListener('click', () => editService(office));
-    head.append(add);
-    section.append(head);
-    if (office.services.length) {
-      section.append(rowsOf(office.services, (service) => serviceRow(office, service)));
-    } else {
-      section.append(el('p', 'service-office__empty', 'No services yet. Add the first one for this office.'));
-    }
-    nodes.push(section);
+  const section = el('section', 'service-office');
+  section.id = `service-panel-${office.id}`;
+  section.setAttribute('role', 'tabpanel');
+  section.setAttribute('aria-labelledby', `service-tab-${office.id}`);
+  section.tabIndex = 0;
+  const head = el('div', 'service-office__head');
+  head.append(el('h3', undefined, office.name));
+  const add = withIcon('plus', 'Add service', 'btn btn--solid');
+  add.addEventListener('click', () => editService(office));
+  head.append(add);
+  section.append(head);
+  if (office.services.length) {
+    section.append(rowsOf(office.services, (service) => serviceRow(office, service)));
+  } else {
+    section.append(el('p', 'service-office__empty', 'No services yet. Add the first one for this office.'));
   }
-  if (!offices.length) nodes.push(emptyState('No offices are available to manage yet.'));
+  nodes.push(section);
   mount(...nodes);
+}
+
+function serviceOfficeTabs(offices, selectedOffice) {
+  const tabs = el('div', 'subtabs service-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Services by office');
+  offices.forEach((office, index) => {
+    const tab = el('button', 'subtab', office.name);
+    tab.type = 'button';
+    tab.id = `service-tab-${office.id}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', `service-panel-${office.id}`);
+    const selected = office.id === selectedOffice.id;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    tab.addEventListener('click', () => selectServiceOffice(offices, office));
+    tab.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const next = offices[(index + step + offices.length) % offices.length];
+      selectServiceOffice(offices, next);
+    });
+    tabs.append(tab);
+  });
+  return tabs;
+}
+
+function selectServiceOffice(offices, office) {
+  serviceOfficeId = office.id;
+  renderServices(offices, office);
+  document.getElementById(`service-tab-${office.id}`)?.focus();
 }
 
 function serviceRow(office, service) {

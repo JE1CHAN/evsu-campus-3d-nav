@@ -1,6 +1,9 @@
 import { config } from './config.js';
 
+const CACHE_TTL_MS = 60 * 1000;
 let trendingQuestionsRequest = null;
+let cachedQuestions = null;
+let cachedAt = 0;
 
 async function fetchTrendingQuestions() {
   const endpoint = `${config.apiBase.replace(/\/$/, '')}/faqs/trending?limit=5`;
@@ -19,11 +22,18 @@ async function fetchTrendingQuestions() {
 }
 
 export function getTrendingQuestions({ refresh = false } = {}) {
-  if (refresh || !trendingQuestionsRequest) {
-    trendingQuestionsRequest = fetchTrendingQuestions().catch((error) => {
-      trendingQuestionsRequest = null;
-      throw error;
-    });
+  const cacheIsFresh = cachedQuestions !== null && Date.now() - cachedAt < CACHE_TTL_MS;
+  if (!refresh && cacheIsFresh) return Promise.resolve(cachedQuestions);
+  if (!trendingQuestionsRequest) {
+    trendingQuestionsRequest = fetchTrendingQuestions()
+      .then((questions) => {
+        cachedQuestions = questions;
+        cachedAt = Date.now();
+        return questions;
+      })
+      .finally(() => {
+        trendingQuestionsRequest = null;
+      });
   }
   return trendingQuestionsRequest;
 }

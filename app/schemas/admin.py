@@ -33,52 +33,6 @@ class BuildingAdminOut(BaseModel):
     room_count: int
 
 
-class RoomIn(BaseModel):
-    building_id: int
-    room_number: str = Field(max_length=30)
-    purpose: str | None = Field(None, max_length=255)
-
-    @field_validator("room_number")
-    @classmethod
-    def need_number(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Enter a room number or name.")
-        return value
-
-    @field_validator("purpose")
-    @classmethod
-    def trim(cls, value: str | None) -> str | None:
-        return _clean(value)
-
-
-class RoomPatch(BaseModel):
-    building_id: int | None = None
-    room_number: str | None = Field(None, max_length=30)
-    purpose: str | None = Field(None, max_length=255)
-
-    @field_validator("room_number")
-    @classmethod
-    def need_number(cls, value: str | None) -> str | None:
-        if value is not None and not value.strip():
-            raise ValueError("Enter a room number or name.")
-        return value.strip() if value is not None else None
-
-    @field_validator("purpose")
-    @classmethod
-    def trim(cls, value: str | None) -> str | None:
-        return _clean(value)
-
-
-class RoomAdminOut(BaseModel):
-    id: int
-    building_id: int
-    building_name: str
-    room_number: str
-    purpose: str | None
-    faculty: list[str]
-
-
 class DirectoryRoomIn(BaseModel):
     building_id: int
     name: str = Field(max_length=255)
@@ -125,6 +79,7 @@ class DirectoryRoomAdminOut(BaseModel):
     name: str
     floor: str
     sort_order: int
+    faculty: list[str] = []
 
 
 class DirectoryStaffIn(BaseModel):

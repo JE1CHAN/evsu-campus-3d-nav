@@ -2,8 +2,8 @@
 -- Real EVSU-OC building list (names taken from the Unity project's object names)
 -- Run in MySQL:   USE evsu_navigator;   then   SOURCE seed_real_buildings.sql;
 --
--- WARNING: this DELETES the sample faculty, rooms and buildings from seed.sql.
---          Directory rooms, offices and staff below replace the old sample JS data.
+-- WARNING: this DELETES the sample faculty and buildings from seed.sql.
+--          Directory rooms, offices and staff below are the canonical building-panel data.
 --          (search_logs and trending_faqs are NOT touched.)
 -- TODO(team): confirm every official name and replace placeholder staff details.
 -- The object names (2nd column) must match the 3D model EXACTLY.
@@ -11,7 +11,6 @@
 USE evsu_navigator;
 
 DELETE FROM faculty;
-DELETE FROM rooms;
 DELETE FROM buildings;
 
 INSERT INTO buildings (name, spline_object_name, description) VALUES
@@ -49,9 +48,9 @@ FROM (
   UNION ALL
   SELECT 'Academic Building' AS building_name, 'Function Hall' AS name, '3rd Floor' AS floor, 5 AS display_order
   UNION ALL
-  SELECT 'SASO Building' AS building_name, 'Dance Room' AS name, '' AS floor, 1 AS display_order
+  SELECT 'SASO Building' AS building_name, 'Dance Room' AS name, '1st Floor' AS floor, 1 AS display_order
   UNION ALL
-  SELECT 'SASO Building' AS building_name, 'Workout/Gym Room' AS name, '' AS floor, 2 AS display_order
+  SELECT 'SASO Building' AS building_name, 'Workout/Gym Room' AS name, '1st Floor' AS floor, 2 AS display_order
   UNION ALL
   SELECT 'IT Building' AS building_name, 'ITB 201 - IT Lecture Room' AS name, '2nd Floor' AS floor, 1 AS display_order
   UNION ALL
@@ -109,15 +108,19 @@ FROM (
   UNION ALL
   SELECT 'acad-hrmd' AS id, 'Academic Building' AS building_name, 'HRMD Office' AS name, '2nd Floor' AS floor, 7 AS display_order
   UNION ALL
-  SELECT 'saso-main' AS id, 'SASO Building' AS building_name, 'SASO Office' AS name, '' AS floor, 1 AS display_order
+  SELECT 'saso-main' AS id, 'SASO Building' AS building_name, 'SASO Office' AS name, '1st Floor' AS floor, 1 AS display_order
+  UNION ALL
+  SELECT 'saso-sports' AS id, 'SASO Building' AS building_name, 'Sports Office' AS name, '1st Floor' AS floor, 2 AS display_order
   UNION ALL
   SELECT 'itb-hrd' AS id, 'IT Building' AS building_name, 'Human Resource and Development Office' AS name, '1st Floor' AS floor, 1 AS display_order
   UNION ALL
-  SELECT 'itb-cashier' AS id, 'IT Building' AS building_name, 'Cashiering and Disbursing Office' AS name, '1st Floor' AS floor, 2 AS display_order
+  SELECT 'itb-cashier' AS id, 'IT Building' AS building_name, 'Cashiering and Disbursing Office' AS name, 'Ground Floor' AS floor, 2 AS display_order
   UNION ALL
   SELECT 'itb-accounting' AS id, 'IT Building' AS building_name, 'Accounting Office' AS name, '1st Floor' AS floor, 3 AS display_order
   UNION ALL
   SELECT 'itb-it-faculty' AS id, 'IT Building' AS building_name, 'IT Faculty Office' AS name, '1st Floor' AS floor, 4 AS display_order
+  UNION ALL
+  SELECT 'itb-registrar' AS id, 'IT Building' AS building_name, 'Office of the Campus Registrar' AS name, 'Ground Floor' AS floor, 5 AS display_order
   UNION ALL
   SELECT 'lib-info-desk' AS id, 'Library' AS building_name, 'Information Desk' AS name, '1st Floor' AS floor, 1 AS display_order
   UNION ALL
@@ -161,9 +164,10 @@ INSERT INTO building_directory_staff (office_id, name, staff_rank, position, ema
   ('itb-accounting', 'CAMPUS ACCOUNTANT (PLACEHOLDER)', 'Administrative Officer', 'Accounting Office', 'accounting@evsu.edu.ph', '', 1),
   ('itb-accounting', 'ACCOUNTING STAFF (PLACEHOLDER)', 'Administrative Staff', 'Student Ledgers & Billing', 'accounting.staff@evsu.edu.ph', '', 2),
   ('itb-it-faculty', 'ENGR. JOSEPH JAYMEL S. MORPOS', 'Assistant Professor I', 'Head, Information Technology Department', 'josephjaymel.morpos@evsu.edu.ph', '', 1),
-  ('itb-it-faculty', 'IT FACULTY MEMBER 2 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty2@evsu.edu.ph', '', 2),
-  ('itb-it-faculty', 'IT FACULTY MEMBER 3 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty3@evsu.edu.ph', '', 3),
-  ('itb-it-faculty', 'IT FACULTY MEMBER 4 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty4@evsu.edu.ph', '', 4),
+  ('itb-it-faculty', 'PROF. MARC FRITZ Y. ASEO', 'Instructor I', 'Information Technology Department', 'marcfritz.aseo@evsu.edu.ph', '/assets/faculty_pics/MARC%20FRITZ%20Y.%20ASEO.JPG', 2),
+  ('itb-it-faculty', 'IT FACULTY MEMBER 2 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty2@evsu.edu.ph', '', 3),
+  ('itb-it-faculty', 'IT FACULTY MEMBER 3 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty3@evsu.edu.ph', '', 4),
+  ('itb-it-faculty', 'IT FACULTY MEMBER 4 (PLACEHOLDER)', 'Instructor I', 'Information Technology Department', 'it.faculty4@evsu.edu.ph', '', 5),
   ('lib-info-desk', 'LIBRARY DESK STAFF (PLACEHOLDER)', 'Library Staff', 'Information & Circulation Desk', 'library.desk@evsu.edu.ph', '', 1),
   ('lib-librarian', 'CHIEF LIBRARIAN (PLACEHOLDER)', 'Librarian', 'Campus Library', 'library@evsu.edu.ph', '', 1),
   ('bmb-clinic', 'UNIVERSITY NURSE / PHYSICIAN (PLACEHOLDER)', 'Health Services Personnel', 'University Clinic', 'clinic@evsu.edu.ph', '', 1),

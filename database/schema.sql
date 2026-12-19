@@ -27,24 +27,8 @@ CREATE TABLE IF NOT EXISTS buildings (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 2. rooms
---    A building has many rooms. Deleting a building deletes its rooms.
--- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS rooms (
-  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  building_id  INT UNSIGNED NOT NULL,
-  room_number  VARCHAR(30)  NOT NULL,
-  purpose      VARCHAR(255) NULL,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_rooms_building_number (building_id, room_number),
-  CONSTRAINT fk_rooms_building
-    FOREIGN KEY (building_id) REFERENCES buildings (id)
-    ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB;
-
--- ---------------------------------------------------------------------
--- 2b. building directory rooms
---     Display names and floors for the building detail panel.
+-- 2. building directory rooms
+--    Canonical room listings for the building panel and faculty assignments.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS building_directory_rooms (
   id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -60,7 +44,7 @@ CREATE TABLE IF NOT EXISTS building_directory_rooms (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 2c. building directory offices and staff
+-- 2b. building directory offices and staff
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS building_directory_offices (
   id           VARCHAR(64)  NOT NULL,
@@ -93,7 +77,7 @@ CREATE TABLE IF NOT EXISTS building_directory_staff (
 
 -- ---------------------------------------------------------------------
 -- 3. faculty
---    Faculty keep their record if a room is removed (room_id -> NULL).
+--    Faculty keep their record if a directory room is removed (room_id -> NULL).
 --    `schedule` is free text for now (e.g. "Mon/Wed 9:00-11:00 consultation").
 --    Later improvement: a separate `faculty_schedules` table.
 -- ---------------------------------------------------------------------
@@ -105,8 +89,8 @@ CREATE TABLE IF NOT EXISTS faculty (
   schedule    TEXT         NULL,
   PRIMARY KEY (id),
   KEY idx_faculty_department (department),
-  CONSTRAINT fk_faculty_room
-    FOREIGN KEY (room_id) REFERENCES rooms (id)
+  CONSTRAINT fk_faculty_directory_room
+    FOREIGN KEY (room_id) REFERENCES building_directory_rooms (id)
     ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 

@@ -11,15 +11,6 @@ class FacultyOut(BaseModel):
     schedule: str | None = None
 
 
-class RoomOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    room_number: str
-    purpose: str | None = None
-    faculty: list[FacultyOut] = []
-
-
 class BuildingSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -33,6 +24,7 @@ class BuildingDirectoryRoomOut(BaseModel):
 
     name: str
     floor: str
+    faculty: list[FacultyOut] = []
 
 
 class BuildingDirectoryStaffOut(BaseModel):
@@ -56,7 +48,6 @@ class BuildingDirectoryOfficeOut(BaseModel):
 
 class BuildingDetail(BuildingSummary):
     description: str | None = None
-    rooms: list[RoomOut] = []
     directory_rooms: list[BuildingDirectoryRoomOut] = []
     directory_offices: list[BuildingDirectoryOfficeOut] = []
 

@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.models.entities import (
     Building,
+    BuildingDirectoryRoom,
     CampusOffice,
     Faculty,
-    Room,
     ServiceGuide,
 )
 from app.schemas.chat import ShowOnMap, SourceRef
@@ -26,7 +26,7 @@ STOPWORDS = {
     "the", "a", "an", "is", "are", "was", "of", "in", "on", "at", "to", "for", "and", "or",
     "where", "what", "when", "who", "which", "how", "can", "does", "do", "i", "me", "my",
     "find", "located", "location", "there", "this", "that", "with", "from", "please",
-    "building", "room", "office",
+    "building", "room", "rooms", "office",
     "tell", "about", "show", "take", "go", "get", "here",
     "ano", "saan", "nasaan", "asa", "diin", "ngain", "ang", "ng", "sa", "ba", "po", "an", "hin",
 }
@@ -48,7 +48,7 @@ class RetrievedContext:
     """Everything we found in MySQL for one question."""
 
     buildings: list[Building] = field(default_factory=list)
-    rooms: list[Room] = field(default_factory=list)
+    rooms: list[BuildingDirectoryRoom] = field(default_factory=list)
     faculty: list[Faculty] = field(default_factory=list)
     offices: list[CampusOffice] = field(default_factory=list)
     guides: list[ServiceGuide] = field(default_factory=list)
@@ -66,7 +66,13 @@ class RetrievedContext:
 
     @property
     def is_empty(self) -> bool:
-        return not (self.buildings or self.rooms or self.faculty or self.offices or self.guides)
+        return not (
+            self.buildings
+            or self.rooms
+            or self.faculty
+            or self.offices
+            or self.guides
+        )
 
     def to_prompt_text(self) -> str:
         """Flatten the records into plain text lines the LLM can read."""
@@ -75,13 +81,14 @@ class RetrievedContext:
         lines: list[str] = []
         for b in self.buildings:
             lines.append(f"[BUILDING] {b.name}: {b.description or 'no description'}")
-        for r in self.rooms:
+        for room in self.rooms:
+            floor = f" | floor: {room.floor}" if room.floor else ""
             lines.append(
-                f"[ROOM] {r.building.name}, Room {r.room_number}: {r.purpose or 'purpose not listed'}"
+                f"[BUILDING DIRECTORY ROOM] {room.building.name} | {room.name}{floor}"
             )
         for f in self.faculty:
             office = (
-                f"{f.room.building.name}, Room {f.room.room_number}" if f.room else "office not listed"
+                f"{f.room.building.name}, {f.room.name}" if f.room else "office not listed"
             )
             lines.append(
                 f"[FACULTY] {f.name} ({f.department}) | office: {office} | "
@@ -116,8 +123,12 @@ class RetrievedContext:
     def to_sources(self) -> list[SourceRef]:
         sources = [SourceRef(type="building", id=b.id, label=b.name) for b in self.buildings]
         sources += [
-            SourceRef(type="room", id=r.id, label=f"{r.building.name} {r.room_number}")
-            for r in self.rooms
+            SourceRef(
+                type="directory_room",
+                id=room.id,
+                label=f"{room.building.name} — {room.name}",
+            )
+            for room in self.rooms
         ]
         sources += [SourceRef(type="faculty", id=f.id, label=f.name) for f in self.faculty]
         sources += [
@@ -164,6 +175,19 @@ def retrieve_context(
     if not keywords:
         # "Tell me about this building": nothing to search for, so the selected building is the focus.
         ctx.focus_building = ctx.buildings[0] if ctx.buildings else None
+        if building_id is not None:
+            ctx.rooms = list(
+                db.scalars(
+                    select(BuildingDirectoryRoom)
+                    .options(joinedload(BuildingDirectoryRoom.building))
+                    .where(BuildingDirectoryRoom.building_id == building_id)
+                    .order_by(
+                        BuildingDirectoryRoom.sort_order,
+                        BuildingDirectoryRoom.name,
+                    )
+                    .limit(limit)
+                )
+            )
         return ctx
 
     # --- buildings ---
@@ -178,29 +202,50 @@ def retrieve_context(
     known_ids = {b.id for b in ctx.buildings}
     ctx.buildings += [b for b in keyword_buildings[:3] if b.id not in known_ids]
 
-    # --- rooms (joined to their building so we can print "IT Building, Room 101") ---
+    # --- room directory (the canonical campus room list) ---
     room_stmt = (
-        select(Room)
-        .join(Room.building)
-        .options(contains_eager(Room.building))
-        .where(_matches_any([Room.room_number, Room.purpose, Building.name], keywords))
-        .limit(limit)
+        select(BuildingDirectoryRoom)
+        .join(BuildingDirectoryRoom.building)
+        .options(contains_eager(BuildingDirectoryRoom.building))
+        .where(
+            _matches_any(
+                [BuildingDirectoryRoom.name, BuildingDirectoryRoom.floor, Building.name],
+                keywords,
+            )
+        )
+        .order_by(BuildingDirectoryRoom.sort_order, BuildingDirectoryRoom.name)
     )
     if building_id is not None:
-        room_stmt = room_stmt.where(Room.building_id == building_id)
-    ctx.rooms = list(db.scalars(room_stmt))
+        room_stmt = room_stmt.where(
+            BuildingDirectoryRoom.building_id == building_id
+        )
+    room_matches = list(db.scalars(room_stmt))
+    ctx.rooms = sorted(
+        room_matches,
+        key=lambda room: (
+            -sum(keyword in room.name.casefold() for keyword in keywords),
+            room.sort_order,
+            room.name.casefold(),
+        ),
+    )[:limit]
 
     # --- faculty (outer joins: a faculty member may have no room yet) ---
     faculty_stmt = (
         select(Faculty)
         .outerjoin(Faculty.room)
-        .outerjoin(Room.building)
-        .options(contains_eager(Faculty.room).contains_eager(Room.building))
+        .outerjoin(BuildingDirectoryRoom.building)
+        .options(
+            contains_eager(Faculty.room).contains_eager(
+                BuildingDirectoryRoom.building
+            )
+        )
         .where(_matches_any([Faculty.name, Faculty.department], keywords))
         .limit(limit)
     )
     if building_id is not None:
-        faculty_stmt = faculty_stmt.where(Room.building_id == building_id)
+        faculty_stmt = faculty_stmt.where(
+            BuildingDirectoryRoom.building_id == building_id
+        )
     ctx.faculty = list(db.scalars(faculty_stmt))
 
     # --- offices and service guides ---
@@ -252,6 +297,19 @@ def retrieve_context(
         ):
             ctx.offices.append(office)
 
+    matching_office = next(
+        (
+            office
+            for office in ctx.offices
+            if office.building
+            and any(
+                keyword in office.name.casefold() or keyword in office.slug.casefold()
+                for keyword in keywords
+            )
+        ),
+        None,
+    )
+
     # --- which building should "Show on map" point at? ---
     best = keyword_buildings[0] if keyword_buildings else None
     if best and _name_score(best, keywords) > 0:
@@ -260,6 +318,8 @@ def retrieve_context(
         ctx.focus_building = ctx.rooms[0].building
     elif any(f.room for f in ctx.faculty):
         ctx.focus_building = next(f.room.building for f in ctx.faculty if f.room)
+    elif matching_office:
+        ctx.focus_building = matching_office.building
     elif ctx.guides:
         first_step = re.search(
             r'"office_slug"\s*:\s*"([^"]+)"',

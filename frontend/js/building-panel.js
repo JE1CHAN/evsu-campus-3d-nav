@@ -252,15 +252,10 @@ export function createInfoPanel({
       : el('p', 'building__lede building__lede--empty', 'No description yet.');
 
     const directoryContainer = el('div', 'building__directory');
-    const fallbackRooms = (building.rooms ?? []).map((room) => ({
-      floor: '',
-      name: room.purpose ? `Room ${room.room_number} — ${room.purpose}` : `Room ${room.room_number}`,
-    }));
     renderBuildingDirectorySections(
       directoryContainer,
       building.directory_offices,
       building.directory_rooms,
-      fallbackRooms,
     );
 
     const actions = el('div', 'building__actions');

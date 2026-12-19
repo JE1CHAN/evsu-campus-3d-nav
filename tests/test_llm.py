@@ -26,3 +26,4 @@ def test_ask_gemini_sends_agila_identity_in_system_instruction(monkeypatch):
     assert "You are AGILA" in captured["config"].system_instruction
     assert "questions unrelated to EVSU-OC" in captured["config"].system_instruction
     assert "plain text only" in captured["config"].system_instruction
+    assert "[BUILDING DIRECTORY ROOM] matches the question" in captured["config"].system_instruction

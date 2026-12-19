@@ -10,7 +10,6 @@ from app.models.entities import (
     BuildingDirectoryStaff,
     CampusEvent,
     Faculty,
-    Room,
 )
 from app.routers import admin_auth
 from app.services import events_provider, google_calendar
@@ -55,7 +54,7 @@ def test_admin_page_and_assets_are_served(client):
 def test_login_is_required_and_lockout_applies(client):
     app.dependency_overrides[get_settings] = lambda: Settings(admin_password="secret")
     admin_auth._fails.clear()
-    assert client.get("/api/admin/rooms").status_code == 401
+    assert client.get("/api/admin/directory/rooms").status_code == 401
     assert client.get("/api/admin/services").status_code == 401
     for _ in range(admin_auth.MAX_FAILS):
         assert client.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
@@ -137,6 +136,65 @@ def test_admin_can_edit_google_calendar_event(admin, monkeypatch):
 
     assert response.status_code == 204
     assert calls == [("google-1", "Updated event"), "google_calendar"]
+
+
+def test_admin_can_add_google_calendar_event(admin, monkeypatch):
+    settings = Settings(
+        admin_password="correct horse battery",
+        events_source="google_calendar",
+        google_calendar_id="calendar@example.com",
+        google_service_account_file="service-account.json",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    building = admin.get("/api/admin/buildings").json()[0]
+    calls = []
+    monkeypatch.setattr(
+        google_calendar,
+        "create_event",
+        lambda settings, body: calls.append((body.title, body.location_text)),
+    )
+    monkeypatch.setattr(events_provider, "invalidate_events_cache", calls.append)
+
+    response = admin.post(
+        "/api/admin/events/google-calendar",
+        json={
+            "title": "Campus safety program",
+            "category": "event",
+            "starts_at": "2099-12-11T08:00:00",
+            "ends_at": "2099-12-11T12:00:00",
+            "building_id": building["id"],
+            "location_text": "Room 101",
+            "description": "Campus safety orientation",
+        },
+    )
+
+    assert response.status_code == 201
+    assert calls == [
+        ("Campus safety program", f"Room 101, {building['name']}"),
+        "google_calendar",
+    ]
+
+
+def test_new_events_reject_past_start_times(admin, monkeypatch):
+    settings = Settings(
+        admin_password="correct horse battery",
+        events_source="google_calendar",
+        google_calendar_id="calendar@example.com",
+        google_service_account_file="service-account.json",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    calls = []
+    monkeypatch.setattr(google_calendar, "create_event", calls.append)
+
+    payload = {"title": "Past event", "starts_at": "2000-01-01T10:00:00"}
+    local_response = admin.post("/api/admin/events", json=payload)
+    google_response = admin.post("/api/admin/events/google-calendar", json=payload)
+
+    assert local_response.status_code == 422
+    assert local_response.json()["detail"]["field"] == "starts_at"
+    assert google_response.status_code == 422
+    assert google_response.json()["detail"]["field"] == "starts_at"
+    assert calls == []
 
 
 def test_admin_can_delete_google_calendar_event(admin, monkeypatch):
@@ -236,7 +294,7 @@ def test_services_and_requirements_can_be_edited_and_added(admin):
     assert invalid.status_code == 422
 
 
-def test_room_transfer_keeps_faculty_and_rejects_number_collision(admin):
+def test_directory_room_transfer_keeps_faculty_assignment(admin):
     with TestSession() as db:
         other = Building(name="Admin Building", spline_object_name="building_admin")
         db.add(other)
@@ -245,46 +303,42 @@ def test_room_transfer_keeps_faculty_and_rejects_number_collision(admin):
 
     office = next(
         room
-        for room in admin.get("/api/admin/rooms").json()
-        if room["room_number"] == "201"
+        for room in admin.get("/api/admin/directory/rooms").json()
+        if room["name"] == "Room 201 - IT Faculty Room"
     )
     assert office["faculty"] == ["Prof. Sample One"]
 
     response = admin.patch(
-        f"/api/admin/rooms/{office['id']}", json={"building_id": other_id}
+        f"/api/admin/directory/rooms/{office['id']}", json={"building_id": other_id}
     )
     assert response.status_code == 200
     assert response.json()["building_name"] == "Admin Building"
     detail = admin.get(f"/api/buildings/{other_id}").json()
-    assert detail["rooms"][0]["faculty"][0]["name"] == "Prof. Sample One"
-
-    with TestSession() as db:
-        db.add(Room(building_id=other_id, room_number="301"))
-        db.commit()
-    collision = admin.patch(
-        f"/api/admin/rooms/{office['id']}",
-        json={"building_id": other_id, "room_number": "301"},
-    )
-    assert collision.status_code == 409
-    assert collision.json()["detail"]["field"] == "room_number"
+    assert detail["directory_rooms"][0]["faculty"][0]["name"] == "Prof. Sample One"
 
 
-def test_room_delete_unassigns_faculty_without_deleting_them(admin):
+def test_directory_room_delete_unassigns_faculty_without_deleting_them(admin):
     office = next(
         room
-        for room in admin.get("/api/admin/rooms").json()
-        if room["room_number"] == "201"
+        for room in admin.get("/api/admin/directory/rooms").json()
+        if room["name"] == "Room 201 - IT Faculty Room"
     )
-    assert admin.delete(f"/api/admin/rooms/{office['id']}").status_code == 204
+    assert admin.delete(
+        f"/api/admin/directory/rooms/{office['id']}"
+    ).status_code == 204
     with TestSession() as db:
         faculty = db.query(Faculty).one()
         assert faculty.room_id is None
 
 
-def test_kiosk_directory_admin_updates_the_building_panel_and_keeps_room_records(admin):
-    directory_room = admin.get("/api/admin/directory/rooms").json()[0]
+def test_kiosk_directory_admin_updates_canonical_rooms_and_offices(admin):
+    assert admin.get("/api/admin/rooms").status_code == 404
+    directory_room = next(
+        room
+        for room in admin.get("/api/admin/directory/rooms").json()
+        if room["name"] == "ITB 203 - Computer Laboratory"
+    )
     directory_office = admin.get("/api/admin/directory/offices").json()[0]
-    physical_rooms = admin.get("/api/admin/rooms").json()
     assert directory_room["name"] == "ITB 203 - Computer Laboratory"
     assert directory_office["staff"][0]["name"] == "ENGR. SAMPLE"
 
@@ -327,14 +381,11 @@ def test_kiosk_directory_admin_updates_the_building_panel_and_keeps_room_records
     assert added_staff.status_code == 201
 
     detail = admin.get("/api/buildings/by-object/building_it").json()
-    assert [room["name"] for room in detail["directory_rooms"]] == [
-        "ITB 203 - Computer Lab",
-        "Learning Commons",
-    ]
+    room_names = {room["name"] for room in detail["directory_rooms"]}
+    assert {"ITB 203 - Computer Lab", "Learning Commons"} <= room_names
     offices = {office["name"]: office for office in detail["directory_offices"]}
     assert offices["IT Faculty Office"]["staff"][0]["name"] == "ENGR. UPDATED"
     assert offices["Registrar Annex"]["staff"][0]["name"] == "Staff Member"
-    assert {room["room_number"] for room in physical_rooms} == {"101", "201"}
 
     assert admin.delete(
         f"/api/admin/directory/offices/{added_office.json()['id']}"
