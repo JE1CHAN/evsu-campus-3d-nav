@@ -1427,9 +1427,26 @@ button { cursor: pointer; }
   gap: 12px;
 }
 
+.bp-faculty-profile {
+  width: 100%;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bp-faculty-profile:hover { background: color-mix(in srgb, var(--secondary) 6%, transparent); }
+.bp-faculty-profile:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .bp-faculty-avatar {
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   border-radius: 999px;
   flex-shrink: 0;
   display: inline-flex;
@@ -1444,6 +1461,7 @@ button { cursor: pointer; }
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 36%;
 }
 
 .bp-faculty-details {
@@ -1451,6 +1469,109 @@ button { cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+.bp-faculty-dialog {
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(85vh, 760px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+}
+.bp-faculty-dialog::backdrop {
+  background: rgba(12, 13, 15, 0.62);
+  backdrop-filter: blur(2px);
+}
+.bp-faculty-dialog__content {
+  max-height: min(85vh, 760px);
+  overflow-y: auto;
+  padding: clamp(20px, 4vw, 32px);
+}
+.bp-faculty-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.bp-faculty-dialog__header h2 {
+  margin: 0;
+  color: var(--heading);
+  font-size: clamp(1.25rem, 4vw, 1.65rem);
+  line-height: 1.25;
+}
+.bp-faculty-dialog__close {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.bp-faculty-dialog__close:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.bp-faculty-dialog__identity {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  margin-top: 20px;
+}
+.bp-faculty-dialog__avatar {
+  display: grid;
+  width: 112px;
+  height: 112px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.08);
+  color: var(--text-muted);
+  font-size: 2rem;
+  font-weight: 700;
+}
+.bp-faculty-dialog__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 36%;
+}
+.bp-faculty-dialog__meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.bp-faculty-dialog__meta p { margin: 0; }
+.bp-faculty-dialog__section {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.bp-faculty-dialog__section h3 {
+  margin: 0 0 8px;
+  color: var(--heading);
+  font-size: 1.05rem;
+}
+.bp-faculty-dialog__section ul {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--text);
+}
+.bp-faculty-dialog__section li + li { margin-top: 6px; }
+.bp-faculty-dialog__empty {
+  margin: 24px 0 0;
+  color: var(--text-muted);
 }
 
 .bp-faculty-name {

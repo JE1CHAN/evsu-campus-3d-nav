@@ -1,5 +1,5 @@
 """Pydantic response models for building / FAQ endpoints."""
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class FacultyOut(BaseModel):
@@ -9,15 +9,6 @@ class FacultyOut(BaseModel):
     name: str
     department: str
     schedule: str | None = None
-
-
-class RoomOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    room_number: str
-    purpose: str | None = None
-    faculty: list[FacultyOut] = []
 
 
 class BuildingSummary(BaseModel):
@@ -33,16 +24,25 @@ class BuildingDirectoryRoomOut(BaseModel):
 
     name: str
     floor: str
+    faculty: list[FacultyOut] = []
 
 
 class BuildingDirectoryStaffOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     name: str
     rank: str | None = None
     position: str | None = None
     email: str | None = None
     avatar: str | None = None
+    specializations: list[str] = Field(default_factory=list)
+    education: list[str] = Field(default_factory=list)
+
+    @field_validator("specializations", "education", mode="before")
+    @classmethod
+    def empty_missing_details(cls, value: list[str] | None) -> list[str]:
+        return [] if value is None else value
 
 
 class BuildingDirectoryOfficeOut(BaseModel):
@@ -56,7 +56,6 @@ class BuildingDirectoryOfficeOut(BaseModel):
 
 class BuildingDetail(BuildingSummary):
     description: str | None = None
-    rooms: list[RoomOut] = []
     directory_rooms: list[BuildingDirectoryRoomOut] = []
     directory_offices: list[BuildingDirectoryOfficeOut] = []
 

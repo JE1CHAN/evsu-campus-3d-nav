@@ -11,8 +11,13 @@ pip install -r requirements.txt
 mysql -u root -p < database/schema.sql                # create tables (Bash/CMD)
 mysql -u root -p evsu_navigator < database/seed.sql   # sample data; safe to rerun (Bash/CMD)
 # Optional: load real Unity building names and building-panel directory data.
-# WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
+# WARNING: deletes existing buildings, directory rooms/offices/staff, and faculty.
+# Preserves search logs and trending FAQs.
 mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
+# Add profile detail fields and populate the IT instructor profile (safe to rerun).
+mysql -u root -p evsu_navigator < database/migrate_faculty_profiles.sql
+# Add the IT instructor without reseeding existing campus data (safe to rerun).
+mysql -u root -p evsu_navigator < database/add_it_instructor_aseo.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
 mysql -u root -p evsu_navigator < database/seed_services.sql # office directory and clearance guide
@@ -22,8 +27,13 @@ uvicorn app.main:app --reload                         # http://127.0.0.1:8000  (
 
 pytest                                                # tests run without MySQL or an API key
 python -m app.ml.trending --demo                      # ML demo without a database
-python -m app.ml.trending --days 30 --clusters 5      # real run: search_logs -> trending_faqs
+python -m app.ml.trending --days 30 --clusters 5      # refresh trends from real chat logs
 ```
+
+The running FastAPI app refreshes trends from real `search_logs` at startup and every 5 minutes.
+No sample search questions are seeded. The built-in scheduler runs once per app process, so use
+one Uvicorn worker; for multi-worker production deployments, run the refresh job in only one
+dedicated process.
 
 ### PowerShell
 
@@ -41,6 +51,12 @@ cmd /c "mysql -u root -p evsu_navigator < database\seed.sql"  # safe to rerun
 # Optional: load real Unity building names and building-panel directory data.
 # WARNING: deletes existing buildings, rooms, and faculty; preserves search logs and trending FAQs.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
+# Add profile detail fields and populate the IT instructor profile (safe to rerun).
+cmd /c "mysql -u root -p evsu_navigator < database\migrate_faculty_profiles.sql"
+# Add the IT instructor without reseeding existing campus data (safe to rerun).
+cmd /c "mysql -u root -p evsu_navigator < database\add_it_instructor_aseo.sql"
+# Fill missing descriptions and refresh the confirmed IT/Admin building descriptions.
+cmd /c "mysql -u root -p evsu_navigator < database\seed_descriptions.sql"
 # Seed events after choosing the building data they should link to.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_events.sql"  # tentative offline bulletin sample
 # Seed offices and services after buildings; confirm hours and procedures before kiosk use.
@@ -142,11 +158,11 @@ evsu-campus-navigator/
 Events use the local database by default. After SASO confirms access, set `EVENTS_SOURCE`
 to `google_calendar` (with the calendar ID and API key) or `ical` (with a public feed URL)
 in `.env`. Keep `SASO_CALENDAR_CONFIRMED=false` until the office confirms the schedule.
-To edit existing Google Calendar events from `/admin`, set `GOOGLE_SERVICE_ACCOUNT_FILE`
+To add or edit timed Google Calendar events from `/admin`, set `GOOGLE_SERVICE_ACCOUNT_FILE`
 to the server-side service-account JSON key and share the calendar with that service account
-as an editor. The API key remains read-only; iCal events cannot be edited from the admin.
-Google Calendar events can be deleted from `/admin` after a confirmation prompt. Adding new
-events and editing all-day event details remain available in Google Calendar.
+as an editor. Google Calendar events can be deleted from `/admin` after a confirmation prompt.
+Edit all-day event details in Google Calendar. The API key remains read-only; iCal events are
+read-only in the admin.
 
 ## Connecting the 3D model to the database
 
@@ -208,14 +224,25 @@ The browser code does not change either way.
 
 ## Admin page (`/admin/`)
 
-The staff admin page can add, edit, hide, and delete local events; manage room/faculty records;
-manage the kiosk building-panel directory (rooms, offices, and listed office staff); move entries
+The staff admin page can add, edit, hide, and delete local events; manage timed Google Calendar
+events when configured; manage the canonical building-panel room listings and listed faculty;
+manage kiosk offices and listed office staff; move entries
 between buildings; and rename buildings or edit their descriptions. Room transfers keep faculty
-assigned to physical rooms. Building names can change without breaking the map because
+assigned to their directory rooms. Building names can change without breaking the map because
 `spline_object_name` remains unchanged.
+Rooms and Offices tabs each have one Add button for their active section. Faculty room
+assignments now point to the canonical building-panel room listings.
+Services are grouped into office tabs so staff can focus on one office at a time.
+Directory faculty and staff profiles are clickable in the building panel; admins can edit
+specializations and educational background as separate lists.
 
 1. For a new database, run `database/schema.sql`. For an existing database, run
    `database/admin.sql` to add the event visibility column (safe to rerun).
+   Before deploying this version to an existing database, back it up and run
+   `database/migrate_rooms_to_building_directory_rooms.sql`. It stops if `rooms` contains data
+   or faculty room assignments exist. If either check fails, stop and prepare a data-specific
+   migration instead of dropping those records. Existing databases must also run
+   `database/migrate_faculty_profiles.sql` to add the profile-detail columns before deployment.
 2. Set `ADMIN_PASSWORD` in `.env` to a long, unique password. The admin API remains disabled
    when it is empty. `ADMIN_SECRET` is optional; set a random secret to independently sign
    session cookies. Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).
@@ -224,7 +251,8 @@ assigned to physical rooms. Building names can change without breaking the map b
 After five incorrect password attempts from the same IP, login is blocked for five minutes.
 Use HTTPS outside local development so the session cookie is marked secure. The admin edits local
 events in the existing `events` table. With Google Calendar active, timed Google Calendar events
-can also be edited from the admin when the service-account key is configured and the calendar is
-shared with that account as an editor. Google Calendar events can be deleted from the admin after
-confirmation; adding new events and editing all-day event details remain in Google Calendar.
-iCal events are read-only.
+can also be added and edited from the admin when the service-account key is configured and the
+calendar is shared with that account as an editor. Google Calendar events can be deleted from the
+admin after confirmation; edit all-day event details in Google Calendar.
+iCal events are read-only. New events can select a campus building and enter a room or venue;
+the admin rejects start times in the past using Asia/Manila time.

@@ -22,8 +22,9 @@ class MockReply:
 
 
 def mock_answer(ctx: RetrievedContext) -> MockReply:
-    """Pick the best answer: a named building first, then a room, then a faculty member."""
+    """Pick the best answer from a named building, room, faculty member, or office."""
     building = ctx.focus_building
+    question_keywords = extract_keywords(ctx.question)
 
     # 1. The question named a building ("Where is the library?")
     if ctx.name_matched and building:
@@ -36,27 +37,30 @@ def mock_answer(ctx: RetrievedContext) -> MockReply:
     # 2. A room ("computer laboratory")
     if ctx.rooms:
         room = ctx.rooms[0]
-        purpose = room.purpose or "That room"
-        text = f"{purpose} is Room {room.room_number} in the {room.building.name}."
+        location = room.building.name
+        if room.floor:
+            location += f", {room.floor}"
+        text = f"{room.name} is in {location}."
         return MockReply(text, True, room.building)
 
     # 3. A person
     if ctx.faculty:
         person = ctx.faculty[0]
         if person.room:
-            text = (f"{person.name} ({person.department}) is in the {person.room.building.name}, "
-                    f"Room {person.room.room_number}.")
+            text = (
+                f"{person.name} ({person.department}) is in the "
+                f"{person.room.building.name}, {person.room.name}."
+            )
             if person.schedule:
                 text += f" Schedule: {person.schedule}."
             return MockReply(text, True, person.room.building)
         return MockReply(f"{person.name} ({person.department}) is listed, but no office is recorded yet.", True)
 
-    office_keywords = extract_keywords(ctx.question)
     named_office = next(
         (
             office
             for office in ctx.offices
-            if any(keyword in office.name.casefold() for keyword in office_keywords)
+            if any(keyword in office.name.casefold() for keyword in question_keywords)
         ),
         None,
     )
@@ -89,7 +93,7 @@ def mock_answer(ctx: RetrievedContext) -> MockReply:
                 if any(
                     keyword in f"{service.title} {service.description or ''} "
                     f"{service.requirements_json}".casefold()
-                    for keyword in office_keywords
+                    for keyword in question_keywords
                 )
             ),
             None,

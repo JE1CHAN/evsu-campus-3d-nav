@@ -23,7 +23,6 @@ from app.models.entities import (
     CampusOffice,
     Faculty,
     OfficeService,
-    Room,
     SearchLog,
     ServiceGuide,
     TrendingFAQ,
@@ -50,13 +49,23 @@ def client(monkeypatch):
     with TestSession() as db:
         it = Building(name="IT Building", spline_object_name="building_it",
                       description="Computer laboratories and IT offices.")
-        lab = Room(building=it, room_number="101", purpose="Computer Laboratory 1")
-        office = Room(building=it, room_number="201", purpose="IT Faculty Room")
+        lab = BuildingDirectoryRoom(
+            building=it,
+            name="Room 101 - Computer Laboratory 1",
+            floor="1st Floor",
+            sort_order=1,
+        )
+        office = BuildingDirectoryRoom(
+            building=it,
+            name="Room 201 - IT Faculty Room",
+            floor="2nd Floor",
+            sort_order=2,
+        )
         directory_room = BuildingDirectoryRoom(
             building=it,
             name="ITB 203 - Computer Laboratory",
             floor="2nd Floor",
-            sort_order=1,
+            sort_order=3,
         )
         directory_office = BuildingDirectoryOffice(
             id="itb-it-faculty",
@@ -71,6 +80,8 @@ def client(monkeypatch):
                     position="Head, Information Technology Department",
                     email="sample@evsu.edu.ph",
                     avatar="",
+                    specializations=["Networking"],
+                    education=["BS Information Technology"],
                     sort_order=1,
                 )
             ],
@@ -158,7 +169,7 @@ def test_chat_returns_answer_sources_and_logs_query(client):
     assert response.status_code == 200
     body = response.json()
     assert "Room 101" in body["answer"]
-    assert any(s["type"] == "room" for s in body["sources"])
+    assert any(s["type"] == "directory_room" for s in body["sources"])
 
     # RAG: the DB row must have been injected into the prompt Gemini receives
     assert "Computer Laboratory 1" in client.captured["prompt"]
@@ -182,24 +193,150 @@ def test_chat_rag_includes_office_services_and_guide_context(client):
     }
 
 
+def test_chat_retrieves_building_directory_rooms(client):
+    client.provider["value"] = "gemini"
+
+    response = client.post("/api/chat", json={"question": "Where is ITB 203?"})
+
+    assert response.status_code == 200
+    assert (
+        "[BUILDING DIRECTORY ROOM] IT Building | ITB 203 - Computer Laboratory | "
+        "floor: 2nd Floor"
+    ) in client.captured["prompt"]
+    assert any(source["type"] == "directory_room" for source in response.json()["sources"])
+
+    selected_building_response = client.post(
+        "/api/chat",
+        json={"question": "What rooms are here?", "building_id": 1},
+    )
+    assert selected_building_response.status_code == 200
+    assert "[BUILDING DIRECTORY ROOM] IT Building | ITB 203 - Computer Laboratory" in (
+        client.captured["prompt"]
+    )
+
+
+def test_chat_answers_and_maps_to_matching_directory_room(client):
+    with TestSession() as db:
+        old_technology = Building(
+            name="Old Technology Building",
+            spline_object_name="building_old_technology",
+            description="Older technology building.",
+        )
+        db.add_all(
+            [
+                BuildingDirectoryRoom(
+                    building=old_technology,
+                    name="BIOLOGY LABORATORY",
+                    floor="",
+                    sort_order=1,
+                ),
+                BuildingDirectoryRoom(
+                    building=old_technology,
+                    name="BTVTED-FSM LABORATORY ROOM",
+                    floor="",
+                    sort_order=10,
+                ),
+            ]
+        )
+        db.flush()
+        building_id = old_technology.id
+        db.commit()
+
+    client.provider["value"] = "gemini"
+    response = client.post(
+        "/api/chat",
+        json={"question": "Where is BTVTED lab?", "building_id": building_id},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["show_on_map"]["name"] == "Old Technology Building"
+    assert client.captured["prompt"].index("BTVTED-FSM LABORATORY ROOM") < (
+        client.captured["prompt"].index("BIOLOGY LABORATORY")
+    )
+
+    client.provider["value"] = "mock"
+    mock_response = client.post(
+        "/api/chat",
+        json={"question": "Where is BTVTED lab?", "building_id": building_id},
+    )
+
+    assert "BTVTED-FSM LABORATORY ROOM" in mock_response.json()["answer"]
+    assert mock_response.json()["show_on_map"]["name"] == "Old Technology Building"
+
+
+def test_chat_map_target_prefers_direct_office_match_over_guide_step(client):
+    with TestSession() as db:
+        academic = Building(
+            name="Academic Building",
+            spline_object_name="building_academic",
+            description="Academic programs and faculty offices.",
+        )
+        db.add(
+            CampusOffice(
+                slug="department",
+                name="Department / College Dean's Office",
+                category="academics",
+                what_it_does="Handles academic programs.",
+                hours_label="Mon-Fri 8:00 AM-5:00 PM",
+                open_hour=8,
+                close_hour=17,
+                open_days="1,2,3,4,5",
+                room_or_floor="1st Floor",
+                building=academic,
+                sort_order=0,
+            )
+        )
+        guide = db.scalar(select(ServiceGuide).where(ServiceGuide.slug == "clearance"))
+        guide.steps_json = (
+            '[{"step":1,"office_slug":"department","title":"Department sign-off"},'
+            '{"step":2,"office_slug":"registrar","title":"Submit to registrar"}]'
+        )
+        db.commit()
+
+    client.provider["value"] = "gemini"
+    response = client.post(
+        "/api/chat",
+        json={"question": "Where can I find the registrar office?"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["show_on_map"]["name"] == "IT Building"
+
+
+def test_chat_reports_gemini_unavailability_as_503(client, monkeypatch):
+    client.provider["value"] = "gemini"
+
+    def unavailable(_prompt: str) -> str:
+        raise chat_router.GeminiError("The AI service is temporarily unavailable.")
+
+    monkeypatch.setattr(chat_router, "ask_gemini", unavailable)
+
+    response = client.post("/api/chat", json={"question": "Where is the registrar?"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The AI service is temporarily unavailable."
+
+
 def test_chat_rejects_invalid_payload(client):
     assert client.post("/api/chat", json={"question": " "}).status_code == 422
     assert client.post("/api/chat", json={"question": "x" * 501}).status_code == 422
     assert client.post("/api/chat", json={"question": "hello", "building_id": 0}).status_code == 422
 
 
-def test_building_by_spline_object_includes_rooms_and_faculty(client):
+def test_building_by_spline_object_includes_directory_rooms_and_faculty(client):
     response = client.get("/api/buildings/by-object/building_it")
     assert response.status_code == 200
     body = response.json()
     assert body["name"] == "IT Building"
-    rooms = {r["room_number"]: r for r in body["rooms"]}
-    assert rooms["201"]["faculty"][0]["name"] == "Prof. Sample One"
-    assert body["directory_rooms"] == [
-        {"name": "ITB 203 - Computer Laboratory", "floor": "2nd Floor"}
-    ]
+    rooms = {room["name"]: room for room in body["directory_rooms"]}
+    assert rooms["Room 201 - IT Faculty Room"]["faculty"][0]["name"] == "Prof. Sample One"
+    assert rooms["ITB 203 - Computer Laboratory"]["floor"] == "2nd Floor"
     assert body["directory_offices"][0]["id"] == "itb-it-faculty"
     assert body["directory_offices"][0]["staff"][0]["email"] == "sample@evsu.edu.ph"
+    assert body["directory_offices"][0]["staff"][0]["specializations"] == ["Networking"]
+    assert body["directory_offices"][0]["staff"][0]["education"] == [
+        "BS Information Technology"
+    ]
 
 
 def test_unknown_building_returns_404(client):
@@ -271,6 +408,11 @@ def test_events_feed_returns_local_entries_and_filters_by_category(client):
 
 
 def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(client, monkeypatch):
+    it_building = next(
+        building
+        for building in client.get("/api/buildings").json()
+        if building["name"] == "IT Building"
+    )
     monkeypatch.setattr(
         events_provider,
         "get_settings",
@@ -301,6 +443,17 @@ def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(cli
                 "end": {"date": "2026-12-13"},
                 "status": "confirmed",
             },
+            {
+                "id": "google-selected-building",
+                "summary": "Campus safety program",
+                "location": "Room 101",
+                "extendedProperties": {
+                    "private": {"evsuBuildingId": str(it_building["id"])}
+                },
+                "start": {"dateTime": "2026-12-14T09:00:00+08:00"},
+                "end": {"dateTime": "2026-12-14T10:00:00+08:00"},
+                "status": "confirmed",
+            },
         ],
     )
 
@@ -315,6 +468,8 @@ def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(cli
     assert item["status"] == "tentative"
     assert item["source"] == "google_calendar"
     assert body["items"][1]["all_day"] is True
+    assert body["items"][2]["building_id"] == it_building["id"]
+    assert body["items"][2]["building_mesh_name"] == "building_it"
 
 
 def test_calendar_provider_failure_falls_back_to_saved_events(client, monkeypatch):

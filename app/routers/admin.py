@@ -1,7 +1,8 @@
-"""Staff API for editing events, rooms, buildings, and campus services."""
+"""Staff API for editing events, directory rooms, buildings, and campus services."""
 import json
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -18,7 +19,6 @@ from app.models.entities import (
     CampusOffice,
     CampusEvent,
     OfficeService,
-    Room,
 )
 from app.schemas.admin import (
     BuildingAdminOut,
@@ -35,9 +35,6 @@ from app.schemas.admin import (
     EventAdminOut,
     EventIn,
     LoginIn,
-    RoomAdminOut,
-    RoomIn,
-    RoomPatch,
     ServiceAdminIn,
     ServiceAdminOut,
     ServiceOfficeAdminOut,
@@ -47,6 +44,7 @@ from app.services.google_calendar import GoogleCalendarWriteError
 from app.routers import admin_auth as auth
 
 logger = logging.getLogger(__name__)
+_MANILA_TZ = timezone(timedelta(hours=8))
 router = APIRouter(prefix="/admin", tags=["admin"])
 guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
 
@@ -192,7 +190,11 @@ def me() -> dict[str, bool]:
 
 
 def _building_out(db: Session, building: Building) -> BuildingAdminOut:
-    count = db.scalar(select(func.count(Room.id)).where(Room.building_id == building.id)) or 0
+    count = db.scalar(
+        select(func.count(BuildingDirectoryRoom.id)).where(
+            BuildingDirectoryRoom.building_id == building.id
+        )
+    ) or 0
     return BuildingAdminOut(
         id=building.id,
         name=building.name,
@@ -206,7 +208,10 @@ def _building_out(db: Session, building: Building) -> BuildingAdminOut:
 def list_buildings(db: Session = Depends(get_db)) -> list[BuildingAdminOut]:
     counts = dict(
         db.execute(
-            select(Room.building_id, func.count(Room.id)).group_by(Room.building_id)
+            select(
+                BuildingDirectoryRoom.building_id,
+                func.count(BuildingDirectoryRoom.id),
+            ).group_by(BuildingDirectoryRoom.building_id)
         ).all()
     )
     return [
@@ -246,87 +251,6 @@ def edit_building(
     return _building_out(db, building)
 
 
-def _room_out(room: Room) -> RoomAdminOut:
-    return RoomAdminOut(
-        id=room.id,
-        building_id=room.building_id,
-        building_name=room.building.name,
-        room_number=room.room_number,
-        purpose=room.purpose,
-        faculty=[person.name for person in room.faculty],
-    )
-
-
-def _check_room(db: Session, building_id: int, number: str, room_id: int | None) -> None:
-    if not db.get(Building, building_id):
-        raise problem(422, "Choose a building.", "building_id")
-    clash = db.scalar(
-        select(Room.id).where(
-            Room.building_id == building_id,
-            Room.room_number == number,
-            Room.id != (room_id or 0),
-        )
-    )
-    if clash:
-        raise problem(
-            409,
-            "That building already has a room with this number. Use a different number.",
-            "room_number",
-        )
-
-
-@guarded.get("/rooms", response_model=list[RoomAdminOut])
-def list_rooms(
-    building_id: int | None = None, db: Session = Depends(get_db)
-) -> list[RoomAdminOut]:
-    statement = (
-        select(Room)
-        .options(selectinload(Room.building), selectinload(Room.faculty))
-        .join(Building)
-    )
-    if building_id is not None:
-        statement = statement.where(Room.building_id == building_id)
-    rooms = db.scalars(statement.order_by(Building.name, Room.room_number))
-    return [_room_out(room) for room in rooms]
-
-
-@guarded.post("/rooms", response_model=RoomAdminOut, status_code=201)
-def add_room(body: RoomIn, db: Session = Depends(get_db)) -> RoomAdminOut:
-    _check_room(db, body.building_id, body.room_number, None)
-    room = Room(**body.model_dump())
-    db.add(room)
-    db.commit()
-    db.refresh(room)
-    return _room_out(room)
-
-
-@guarded.patch("/rooms/{room_id}", response_model=RoomAdminOut)
-def edit_room(room_id: int, body: RoomPatch, db: Session = Depends(get_db)) -> RoomAdminOut:
-    room = db.get(Room, room_id)
-    if not room:
-        _missing("Room")
-    data = body.model_dump(exclude_unset=True)
-    building_id = data.get("building_id") or room.building_id
-    number = data.get("room_number") or room.room_number
-    _check_room(db, building_id, number, room.id)
-    room.building_id = building_id
-    room.room_number = number
-    if "purpose" in data:
-        room.purpose = data["purpose"]
-    db.commit()
-    db.refresh(room)
-    return _room_out(room)
-
-
-@guarded.delete("/rooms/{room_id}", status_code=204)
-def delete_room(room_id: int, db: Session = Depends(get_db)) -> None:
-    room = db.get(Room, room_id)
-    if not room:
-        _missing("Room")
-    db.delete(room)
-    db.commit()
-
-
 def _directory_room_out(room: BuildingDirectoryRoom) -> DirectoryRoomAdminOut:
     return DirectoryRoomAdminOut(
         id=room.id,
@@ -335,6 +259,7 @@ def _directory_room_out(room: BuildingDirectoryRoom) -> DirectoryRoomAdminOut:
         name=room.name,
         floor=room.floor,
         sort_order=room.sort_order,
+        faculty=[person.name for person in room.faculty],
     )
 
 
@@ -344,7 +269,10 @@ def list_directory_rooms(
 ) -> list[DirectoryRoomAdminOut]:
     statement = (
         select(BuildingDirectoryRoom)
-        .options(selectinload(BuildingDirectoryRoom.building))
+        .options(
+            selectinload(BuildingDirectoryRoom.building),
+            selectinload(BuildingDirectoryRoom.faculty),
+        )
         .join(Building)
     )
     if building_id is not None:
@@ -410,6 +338,8 @@ def _directory_staff_out(staff: BuildingDirectoryStaff) -> DirectoryStaffAdminOu
         position=staff.position,
         email=staff.email,
         avatar=staff.avatar,
+        specializations=staff.specializations or [],
+        education=staff.education or [],
         sort_order=staff.sort_order,
     )
 
@@ -549,9 +479,22 @@ def delete_directory_staff(staff_id: int, db: Session = Depends(get_db)) -> None
     db.commit()
 
 
-def _check_event_building(db: Session, building_id: int | None) -> None:
-    if building_id is not None and not db.get(Building, building_id):
+def _check_event_building(db: Session, building_id: int | None) -> Building | None:
+    if building_id is None:
+        return None
+    building = db.get(Building, building_id)
+    if not building:
         raise problem(422, "That building no longer exists.", "building_id")
+    return building
+
+
+def _validate_new_event_start(starts_at: datetime) -> None:
+    if starts_at.tzinfo is None or starts_at.utcoffset() is None:
+        starts_at = starts_at.replace(tzinfo=_MANILA_TZ)
+    else:
+        starts_at = starts_at.astimezone(_MANILA_TZ)
+    if starts_at <= datetime.now(_MANILA_TZ):
+        raise problem(422, "Choose a start date and time in the future.", "starts_at")
 
 
 def _event_out(event: CampusEvent) -> EventAdminOut:
@@ -607,6 +550,7 @@ def list_events(db: Session = Depends(get_db)) -> list[EventAdminOut]:
 
 @guarded.post("/events", response_model=EventAdminOut, status_code=201)
 def add_event(body: EventIn, db: Session = Depends(get_db)) -> EventAdminOut:
+    _validate_new_event_start(body.starts_at)
     _check_event_building(db, body.building_id)
     event = CampusEvent(**_event_values(body), source="local")
     db.add(event)
@@ -633,6 +577,32 @@ def delete_event(event_id: int, db: Session = Depends(get_db)) -> None:
     event = _editable_event(db, event_id)
     db.delete(event)
     db.commit()
+
+
+@guarded.post("/events/google-calendar", status_code=201)
+def add_google_calendar_event(
+    body: EventIn,
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> None:
+    _validate_new_event_start(body.starts_at)
+    building = _check_event_building(db, body.building_id)
+    if building:
+        location = body.location_text or ""
+        if building.name.casefold() not in location.casefold():
+            location = f"{location}, {building.name}" if location else building.name
+        if len(location) > 160:
+            raise problem(
+                422,
+                "The room and building location must be 160 characters or fewer.",
+                "location_text",
+            )
+        body = body.model_copy(update={"location_text": location})
+    try:
+        google_calendar.create_event(settings, body)
+    except GoogleCalendarWriteError as exc:
+        raise problem(exc.status_code, str(exc)) from exc
+    events_provider.invalidate_events_cache("google_calendar")
 
 
 @guarded.put("/events/google-calendar/{event_id}", status_code=204)

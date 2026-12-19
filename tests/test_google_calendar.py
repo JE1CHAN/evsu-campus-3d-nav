@@ -27,6 +27,10 @@ class FakeSession:
         self.request = (url, json, timeout)
         return self.response
 
+    def post(self, url, *, json, timeout):
+        self.request = (url, json, timeout)
+        return self.response
+
     def delete(self, url, *, timeout):
         self.request = (url, None, timeout)
         return self.response
@@ -71,6 +75,38 @@ def test_update_event_patches_google_calendar_in_manila(monkeypatch):
     assert "status" not in payload
 
 
+def test_create_event_posts_google_calendar_event_in_manila(monkeypatch):
+    session = FakeSession(FakeResponse(200))
+    monkeypatch.setattr(google_calendar, "_authorized_session", lambda settings: session)
+
+    google_calendar.create_event(calendar_settings(), event_body())
+
+    url, payload, timeout = session.request
+    assert url.endswith("/calendars/calendar%40example.com/events")
+    assert timeout == 10
+    assert payload["summary"] == "[announcement] Campus safety program"
+    assert payload["location"] == "Dance Room, SASO Building"
+    assert payload["start"] == {
+        "dateTime": "2026-12-11T08:00:00+08:00",
+        "timeZone": "Asia/Manila",
+    }
+    assert payload["end"]["dateTime"] == "2026-12-11T12:00:00+08:00"
+
+
+def test_create_event_includes_selected_building_metadata(monkeypatch):
+    session = FakeSession(FakeResponse(200))
+    monkeypatch.setattr(google_calendar, "_authorized_session", lambda settings: session)
+
+    google_calendar.create_event(
+        calendar_settings(),
+        event_body(building_id=17),
+    )
+
+    assert session.request[1]["extendedProperties"] == {
+        "private": {"evsuBuildingId": "17"}
+    }
+
+
 def test_update_event_reports_missing_calendar_permission(monkeypatch):
     session = FakeSession(FakeResponse(403))
     monkeypatch.setattr(google_calendar, "_authorized_session", lambda settings: session)
@@ -80,6 +116,17 @@ def test_update_event_reports_missing_calendar_permission(monkeypatch):
 
     assert error.value.status_code == 502
     assert "edit access" in str(error.value)
+
+
+def test_create_event_reports_missing_calendar(monkeypatch):
+    session = FakeSession(FakeResponse(404))
+    monkeypatch.setattr(google_calendar, "_authorized_session", lambda settings: session)
+
+    with pytest.raises(google_calendar.GoogleCalendarWriteError) as error:
+        google_calendar.create_event(calendar_settings(), event_body())
+
+    assert error.value.status_code == 404
+    assert "configured calendar" in str(error.value)
 
 
 def test_update_event_requires_an_end_time(monkeypatch):

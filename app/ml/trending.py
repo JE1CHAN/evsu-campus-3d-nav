@@ -3,11 +3,9 @@
 Pipeline
     search_logs.user_query  ->  clean text  ->  TF-IDF vectors  ->  K-Means  ->  trending_faqs
 
-Run (from the project root):
+The FastAPI app runs the database job at startup and every five minutes. Run it manually:
     python -m app.ml.trending --demo                 # built-in sample questions, no database needed
     python -m app.ml.trending --days 30 --clusters 5 # real run: read search_logs, rewrite trending_faqs
-
-Schedule it (cron / Windows Task Scheduler / APScheduler) to run e.g. nightly.
 
 Why TF-IDF? It turns each question into a vector where words that are distinctive
 (e.g. "registrar") weigh more than common ones ("the"). K-Means then groups vectors that
