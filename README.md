@@ -4,6 +4,8 @@ FastAPI + MySQL + Gemini (RAG) + scikit-learn (K-Means) + three.js 3D map (.glb 
 
 ## Quick start
 
+Requires Python 3.12 or newer. Recreate the virtual environment if yours was made with an older version.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
