@@ -1517,7 +1517,15 @@ $('#logout').addEventListener('click', async () => {
   catch (error) { toast(error.message, 'error'); }
 });
 
-(async () => {
-  try { await api('GET', '/me'); showApp(); }
-  catch (error) { if (error.status !== 401) showLogin(error.status === 503); }
-})();
+/** Every new visit asks for the password. Only a page refresh keeps the sign-in. */
+async function start(keepSignIn) {
+  try {
+    if (!keepSignIn) await api('POST', '/logout');
+    await api('GET', '/me'); showApp();
+  } catch (error) { if (error.status !== 401) showLogin(error.status === 503); }
+}
+start(performance.getEntriesByType('navigation')[0]?.type === 'reload');
+// The Back button can bring this page back as it was left, without running the line above.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) { showExpired(); start(false); }
+});

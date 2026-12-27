@@ -736,3 +736,13 @@ def test_nonlocal_events_cannot_be_edited_from_admin(admin):
         f"/api/admin/events/{event_id}",
         json={"title": "Changed", "starts_at": "2099-01-05T09:00:00"},
     ).status_code == 404
+
+
+def test_sign_in_cookie_ends_with_the_browser_and_sign_out_removes_it(admin):
+    cookie = admin.post(
+        "/api/admin/login", json={"password": "correct horse battery"}
+    ).headers["set-cookie"].lower()
+    assert "max-age" not in cookie and "expires" not in cookie
+    assert admin.get("/api/admin/me").status_code == 200
+    admin.post("/api/admin/logout")
+    assert admin.get("/api/admin/me").status_code == 401

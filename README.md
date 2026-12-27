@@ -266,7 +266,8 @@ specializations and educational background as separate lists.
 2. Set `ADMIN_PASSWORD` in `.env` to a long, unique bootstrap password. The admin API remains
    disabled when it is empty and no reset password has been saved. Set `ADMIN_SECRET` to a long,
    random secret to independently sign session cookies; it is required for email recovery.
-   Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).
+   Every new visit to `/admin` asks for the password; refreshing the page does not. A page left
+   open is signed out after `ADMIN_SESSION_HOURS` (8 by default).
 3. To enable **Forgot password?**, configure `ADMIN_RECOVERY_EMAIL`, `ADMIN_SMTP_HOST` and
    `ADMIN_SMTP_FROM_EMAIL`. Set SMTP credentials if the mail server needs them; port 587 with
    `ADMIN_SMTP_STARTTLS=true` is the default. Keep SMTP credentials in server configuration,
