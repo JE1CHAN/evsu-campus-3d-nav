@@ -2,6 +2,7 @@
 
 Request flow:
     student question
+      -> 0. refuse with 429 if this address sent too many questions in the last minute
       -> 1. log it in search_logs        (feeds the ML trending-FAQ job)
       -> 2. RETRIEVE relevant rows from MySQL
       -> 3. AUGMENT: put those rows + the question into a prompt
@@ -13,7 +14,7 @@ The browser never knows which provider answered, so switching needs no frontend 
 """
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -23,10 +24,16 @@ from app.models.entities import SearchLog
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.chat_provider import mock_answer
 from app.services.llm import GeminiError, ask_gemini, build_prompt
+from app.services.rate_limit import too_many_requests
 from app.services.retrieval import retrieve_context
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# Per address, not per person: a kiosk or the campus Wi-Fi can put many people behind one address.
+MAX_QUESTIONS = 30
+WINDOW_SECONDS = 60
+_questions: dict[str, list[float]] = {}
 
 
 def _log_search(db: Session, question: str) -> None:
@@ -43,8 +50,17 @@ def _log_search(db: Session, question: str) -> None:
     "/chat",
     response_model=ChatResponse,
 )
-def chat(payload: ChatRequest, db: Session = Depends(get_db)) -> ChatResponse:
+def chat(
+    payload: ChatRequest, request: Request, db: Session = Depends(get_db)
+) -> ChatResponse:
     # `payload` is already validated by Pydantic (length, whitespace, building_id >= 1).
+    ip = request.client.host if request.client else "?"
+    if too_many_requests(_questions, ip, MAX_QUESTIONS, WINDOW_SECONDS):
+        raise HTTPException(
+            status_code=429,
+            detail="I'm getting a lot of questions right now. Please wait a minute, then ask me again.",
+        )
+
     _log_search(db, payload.question)
 
     context = retrieve_context(db, payload.question, payload.building_id)

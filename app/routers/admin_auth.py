@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.database import get_db
 from app.models.entities import AdminCredential
+from app.services.rate_limit import too_many_requests
 
 COOKIE = "evsu_admin"
 MAX_FAILS = 5
@@ -124,17 +125,9 @@ def clear_fails(ip: str) -> None:
 
 
 def too_many_recovery_requests(ip: str) -> bool:
-    now = time.time()
-    recent = [
-        timestamp
-        for timestamp in _recovery_attempts.get(ip, [])
-        if now - timestamp < RECOVERY_WINDOW_SECONDS
-    ]
-    _recovery_attempts[ip] = recent
-    if len(recent) >= MAX_RECOVERY_REQUESTS:
-        return True
-    recent.append(now)
-    return False
+    return too_many_requests(
+        _recovery_attempts, ip, MAX_RECOVERY_REQUESTS, RECOVERY_WINDOW_SECONDS
+    )
 
 
 def require_admin(

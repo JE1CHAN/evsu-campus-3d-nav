@@ -152,7 +152,7 @@ External integrations require valid server-side configuration and appropriate ac
 
 ### Limits and deployment responsibilities
 
-- Chat is a public, unauthenticated endpoint. A public deployment should account for abuse and Gemini quota use, for example with suitable gateway-level rate limits and monitoring.
+- Chat is a public, unauthenticated endpoint. It accepts 30 questions per minute from one network address, counted in process, and answers 429 above that. This is not a daily cap, so a public deployment should also set a Gemini quota or budget limit and monitor use.
 - Admin access uses a shared password rather than individual accounts and roles. The failed-login counter is in memory, so a restart clears it and separate worker processes do not share it.
 - The recovery email and SMTP service are operational dependencies. Keep the recovery inbox monitored and SMTP credentials private; the in-process reset-request limit is not shared across workers.
 - Email recovery requires the `admin_credentials` and `admin_password_reset_tokens` tables. Apply or rerun `database/add_admin_password_recovery.sql` on an existing database before enabling code verification.
@@ -189,7 +189,7 @@ The app starts the trending refresh loop as part of its FastAPI lifespan and can
 3. **Map quality depends on model/data alignment.** Ensure every mapped building name matches between the GLB and database; validate routes on campus and replace placeholder geometry with an approved production model where applicable.
 4. **Calendar availability is external.** Confirm the correct calendar, permission and official schedule with the responsible office. The interface may label an unconfirmed schedule as tentative.
 5. **The trend job is single-process.** Use a dedicated scheduler if the web app is deployed with multiple workers or replicas.
-6. **Public chat needs operational protection.** Consider gateway rate limits, monitoring and cost/quota controls before opening it broadly.
+6. **Public chat needs operational protection.** The app limits each network address to 30 questions per minute. Add monitoring and cost/quota controls before opening it broadly.
 7. **Existing deployments need migrations.** Applying application code alone does not update an existing MySQL schema.
 
 ## 9. Suggested defense demonstration
@@ -224,7 +224,7 @@ The building directory answers “who or what is located in this building?” Th
 Gemini failures are returned as an explicit service error; the mock chat provider supports development and demos without Gemini. If a remote calendar feed fails, the events provider can serve locally saved events.
 
 **What are the main security limitations?**  
-Admin uses one shared configured password, while public chat has no login and can consume AI quota. Production should use HTTPS, carefully protected server-side credentials, monitoring and appropriate rate limiting.
+Admin uses one shared configured password, while public chat has no login and can consume AI quota within its per-address limit. Production should use HTTPS, carefully protected server-side credentials, monitoring and a Gemini quota or budget limit.
 
 ## 11. Technical terms in plain language
 
