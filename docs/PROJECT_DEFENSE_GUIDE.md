@@ -72,14 +72,14 @@ The chatbot uses a **retrieval-augmented generation (RAG)** pattern. In plain te
 1. The browser sends the question and, when available, the selected building ID to `POST /api/chat`.
 2. Pydantic checks the question length, removes extra whitespace and validates the optional building ID.
 3. The question is saved in `search_logs` for later trend analysis. A logging failure is recorded, but does not stop the chat.
-4. The retrieval service extracts a small set of keywords and searches campus records in MySQL, including buildings, directory rooms, faculty, offices, services and guides. Selecting a building can narrow the search.
+4. The retrieval service extracts a small set of keywords and ranks campus records from MySQL by how many of those keywords they contain, including buildings, directory rooms, directory offices and staff, faculty, offices, services and guides. Selecting a building breaks ties in its favour.
 5. Matching records are returned as sources and are supplied as context to the answer provider.
 6. With the `mock` provider, the app forms a basic response from matched records without calling an AI service. With the Gemini provider, the backend sends the prompt to Gemini and returns its answer.
 7. If a relevant building is known, the response can include a “show on map” target. The frontend uses its model object name to focus the 3D view.
 
 The Gemini key is read by the backend, not the browser. The model is instructed to answer only from the provided campus context, avoid inventing campus details, and reply in the student's language. This instruction reduces unsupported answers; it does not guarantee that every generated answer is correct.
 
-**Important distinction:** the campus lookup is currently keyword-based SQL matching, not vector search or a model trained on campus data. It is intentionally straightforward and explainable, but may miss synonyms, spelling variations or phrasing in Tagalog, Waray and Cebuano.
+**Important distinction:** the campus lookup is currently keyword-based matching, not vector search or a model trained on campus data. It is intentionally straightforward and explainable, but may miss synonyms, spelling variations or phrasing in Tagalog, Waray and Cebuano.
 
 ### C. Viewing an event and locating its building
 

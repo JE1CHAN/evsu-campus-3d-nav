@@ -22,6 +22,8 @@ mysql -u root -p evsu_navigator < database/migrate_faculty_profiles.sql
 mysql -u root -p evsu_navigator < database/add_it_instructor_aseo.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
+# Existing databases only: let offices close at half past, e.g. 4:30 PM (safe to rerun).
+mysql -u root -p evsu_navigator < database/migrate_office_half_hours.sql
 mysql -u root -p evsu_navigator < database/seed_services.sql # office directory and clearance guide
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
@@ -61,6 +63,8 @@ cmd /c "mysql -u root -p evsu_navigator < database\add_it_instructor_aseo.sql"
 cmd /c "mysql -u root -p evsu_navigator < database\seed_descriptions.sql"
 # Seed events after choosing the building data they should link to.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_events.sql"  # tentative offline bulletin sample
+# Existing databases only: let offices close at half past, e.g. 4:30 PM (safe to rerun).
+cmd /c "mysql -u root -p evsu_navigator < database\migrate_office_half_hours.sql"
 # Seed offices and services after buildings; confirm hours and procedures before kiosk use.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_services.sql"
 
@@ -196,7 +200,7 @@ Built by Matres, Torres, Opsimar, Jugar, and Ara.
 - **Model credits & permission.** The original EVSU campus model is credited in the kiosk's About & credits screen and above. Confirm any additional reused data has permission.
 - **Model size.** Keep `campus.glb` under ~15 MB (the inspector warns you). Slow loading was the problem with the Unity build.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
-- The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
+- The retrieval is keyword-based. It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat retrieval also includes matching office services and service-guide steps from the campus directory.
 - Chat has no login. It accepts 30 questions per minute from one network address (`MAX_QUESTIONS` in `app/routers/chat.py`), which slows abuse but is not a daily cap. Set a quota or budget limit on the Gemini key as well.
 - Behind a reverse proxy, start Uvicorn with `--forwarded-allow-ips <proxy address>`. Otherwise all visitors can appear to share the proxy's address, and so one chat limit.

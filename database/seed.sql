@@ -30,7 +30,7 @@ WHERE NOT EXISTS (
 );
 
 INSERT INTO faculty (name, department, room_id, schedule)
-SELECT seed.name, seed.department, room.id, seed.schedule
+SELECT seed.name, seed.department, directory_room.id, seed.schedule
 FROM (
   SELECT 'Prof. Sample One' AS name, 'Information Technology' AS department,
          'IT Building' AS building_name, 'Room 201 - IT Department Faculty Room' AS room_name,

@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS offices (
   what_it_does   TEXT         NOT NULL,
   hours_label    VARCHAR(120) NOT NULL,
   open_hour      TINYINT UNSIGNED NOT NULL DEFAULT 8,
-  close_hour     TINYINT UNSIGNED NOT NULL DEFAULT 17,
+  close_hour     DECIMAL(4,2) NOT NULL DEFAULT 17, -- 16.5 = 4:30 PM
   open_days      VARCHAR(32)  NOT NULL DEFAULT '1,2,3,4,5',
   room_or_floor  VARCHAR(120) NOT NULL,
   building_id    INT UNSIGNED NULL,

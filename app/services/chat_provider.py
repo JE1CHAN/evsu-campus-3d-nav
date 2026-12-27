@@ -3,10 +3,20 @@
 Used while CHAT_PROVIDER=mock. It only states facts stored in MySQL. If the database has
 nothing relevant, it says so and the browser shows the suggestion chips again.
 """
+import json
 from dataclasses import dataclass
 
-from app.models.entities import Building
-from app.services.retrieval import RetrievedContext, extract_keywords
+from app.models.entities import (
+    Building,
+    BuildingDirectoryOffice,
+    BuildingDirectoryRoom,
+    BuildingDirectoryStaff,
+    CampusOffice,
+    Faculty,
+    OfficeService,
+    ServiceGuide,
+)
+from app.services.retrieval import Record, RetrievedContext
 
 FALLBACK = (
     "I'm not sure about that yet. I can help you find buildings, rooms and offices on campus. "
@@ -18,105 +28,64 @@ FALLBACK = (
 class MockReply:
     text: str
     matched: bool                      # False = nothing found, show the fallback chips
-    focus: Building | None = None
+
+
+def _requirements_text(service: OfficeService) -> str:
+    try:
+        return ", ".join(json.loads(service.requirements_json)) or "none listed"
+    except (TypeError, ValueError):
+        return "not listed"
+
+
+def _place(building: Building, floor: str) -> str:
+    return f"{building.name}, {floor}" if floor else building.name
+
+
+def _describe(record: Record) -> str:
+    match record:
+        case Building():
+            description = f" {record.description}" if record.description else ""
+            return f"I found the {record.name}.{description} Tap Show on map and I'll point it out."
+        case CampusOffice():
+            building = f", {record.building.name}" if record.building else ""
+            return (
+                f"{record.name} is located at {record.room_or_floor}{building}. "
+                f"Hours: {record.hours_label}. {record.what_it_does}"
+            )
+        case ServiceGuide():
+            return (
+                f"{record.question_title} {record.summary} "
+                "The service guide lists the ordered stops and documents."
+            )
+        case OfficeService():
+            building = f", {record.office.building.name}" if record.office.building else ""
+            return (
+                f"{record.title} at {record.office.name} ({record.office.room_or_floor}{building}): "
+                f"{record.description or 'Description not listed.'} "
+                f"Requirements: {_requirements_text(record)}. "
+                f"Hours: {record.office.hours_label}."
+            )
+        case BuildingDirectoryRoom() | BuildingDirectoryOffice():
+            return f"{record.name} is in the {_place(record.building, record.floor)}."
+        case BuildingDirectoryStaff():
+            role = ", ".join(part for part in (record.rank, record.position) if part)
+            office = record.office
+            return (
+                f"{record.name}{f' ({role})' if role else ''} is at the {office.name} in the "
+                f"{_place(office.building, office.floor)}."
+            )
+        case Faculty():
+            if not record.room:
+                return f"{record.name} ({record.department}) is listed, but no office is recorded yet."
+            schedule = f" Schedule: {record.schedule}." if record.schedule else ""
+            return (
+                f"{record.name} ({record.department}) is in the "
+                f"{record.room.building.name}, {record.room.name}.{schedule}"
+            )
 
 
 def mock_answer(ctx: RetrievedContext) -> MockReply:
-    """Pick the best answer from a named building, room, faculty member, or office."""
-    building = ctx.focus_building
-    question_keywords = extract_keywords(ctx.question)
-
-    # 1. The question named a building ("Where is the library?")
-    if ctx.name_matched and building:
-        text = f"I found the {building.name}."
-        if building.description:
-            text += f" {building.description}"
-        text += " Tap Show on map and I'll point it out."
-        return MockReply(text, True, building)
-
-    # 2. A room ("computer laboratory")
-    if ctx.rooms:
-        room = ctx.rooms[0]
-        location = room.building.name
-        if room.floor:
-            location += f", {room.floor}"
-        text = f"{room.name} is in {location}."
-        return MockReply(text, True, room.building)
-
-    # 3. A person
-    if ctx.faculty:
-        person = ctx.faculty[0]
-        if person.room:
-            text = (
-                f"{person.name} ({person.department}) is in the "
-                f"{person.room.building.name}, {person.room.name}."
-            )
-            if person.schedule:
-                text += f" Schedule: {person.schedule}."
-            return MockReply(text, True, person.room.building)
-        return MockReply(f"{person.name} ({person.department}) is listed, but no office is recorded yet.", True)
-
-    named_office = next(
-        (
-            office
-            for office in ctx.offices
-            if any(keyword in office.name.casefold() for keyword in question_keywords)
-        ),
-        None,
-    )
-    if named_office:
-        location = (
-            f"{named_office.room_or_floor}, {named_office.building.name}"
-            if named_office.building
-            else named_office.room_or_floor
-        )
-        text = (
-            f"{named_office.name} is located at {location}. "
-            f"Hours: {named_office.hours_label} {named_office.what_it_does}"
-        )
-        return MockReply(text, True, named_office.building)
-
-    if ctx.guides:
-        guide = ctx.guides[0]
-        text = (
-            f"{guide.question_title} {guide.summary} "
-            "The service guide lists the ordered stops and documents."
-        )
-        return MockReply(text, True, ctx.focus_building)
-
-    if ctx.offices:
-        office = ctx.offices[0]
-        matched_service = next(
-            (
-                service
-                for service in office.services
-                if any(
-                    keyword in f"{service.title} {service.description or ''} "
-                    f"{service.requirements_json}".casefold()
-                    for keyword in question_keywords
-                )
-            ),
-            None,
-        )
-        if matched_service:
-            text = (
-                f"{matched_service.title} at {office.name}: "
-                f"{matched_service.description or 'Description not listed.'} "
-                f"Requirements: {matched_service.requirements_json}. "
-                f"Hours: {office.hours_label}."
-            )
-        else:
-            text = (
-                f"{office.name}: {office.what_it_does} "
-                f"Hours: {office.hours_label}."
-            )
-        return MockReply(text, True, office.building)
-
-    # 4. Only a partial match, or the building selected on the map ("Tell me about this building")
-    if building:
-        text = f"Here is the {building.name}."
-        if building.description:
-            text += f" {building.description}"
-        return MockReply(text, True, building)
-
-    return MockReply(FALLBACK, False)
+    """Describe the record that retrieval ranked first."""
+    if ctx.best is None:
+        return MockReply(FALLBACK, False)
+    return MockReply(_describe(ctx.best), True)

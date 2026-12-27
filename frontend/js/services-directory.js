@@ -26,16 +26,18 @@ function isOfficeOpenNow(office) {
       timeZone: 'Asia/Manila',
       weekday: 'short',
       hour: '2-digit',
+      minute: '2-digit',
       hourCycle: 'h23',
     }).formatToParts(new Date());
     const weekday = DAY_NUMBERS[parts.find((part) => part.type === 'weekday')?.value];
-    const hour = Number(parts.find((part) => part.type === 'hour')?.value);
+    const hour = Number(parts.find((part) => part.type === 'hour')?.value)
+      + Number(parts.find((part) => part.type === 'minute')?.value) / 60;
     if (
       !Array.isArray(office.open_days)
       || weekday === undefined
-      || !Number.isInteger(hour)
+      || !Number.isFinite(hour)
       || !Number.isInteger(office.open_hour)
-      || !Number.isInteger(office.close_hour)
+      || !Number.isFinite(office.close_hour)
     ) {
       return null;
     }

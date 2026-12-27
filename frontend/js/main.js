@@ -141,6 +141,7 @@ chat = createChat({
 
 eventsBulletin = initEventsBulletin({
   apiBase: config.apiBase,
+  refreshMs: config.eventsRefreshMs,
   panel: $('#events-panel'),
   closeButton: $('#bulletin-close-btn'),
   refreshButton: $('#bulletin-refresh-btn'),

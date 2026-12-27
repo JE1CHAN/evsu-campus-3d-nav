@@ -175,6 +175,36 @@ def test_email_password_reset_changes_password_and_invalidates_sessions(client, 
             db.commit()
 
 
+def test_forgot_password_reply_is_the_same_when_the_mail_server_is_down(client, monkeypatch):
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None,
+        admin_password="correct horse battery",
+        admin_secret="test-reset-signing-secret",
+        admin_recovery_email="admin@example.edu",
+        admin_smtp_host="smtp.example.edu",
+        admin_smtp_from_email="navigator@example.edu",
+    )
+    admin_auth._recovery_attempts.clear()
+    attempts = []
+
+    def mail_server_down(*_args, **_kwargs):
+        attempts.append(1)
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(admin_recovery.smtplib, "SMTP", mail_server_down)
+    try:
+        wrong, right = (
+            client.post("/api/admin/forgot-password", json={"email": email})
+            for email in ("someone@example.edu", "admin@example.edu")
+        )
+        assert attempts == [1]
+        assert (wrong.status_code, wrong.json()) == (right.status_code, right.json())
+        assert right.status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+        admin_auth._recovery_attempts.clear()
+
+
 def test_reset_email_contains_code_and_uses_starttls(monkeypatch):
     settings = Settings(
         _env_file=None,

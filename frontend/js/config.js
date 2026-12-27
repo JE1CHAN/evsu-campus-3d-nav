@@ -21,6 +21,8 @@ export const config = {
   idleSeconds: Number(params.get('idle')) > 0 ? Number(params.get('idle')) : 90,
   dev: params.has('dev'),
 
+  eventsRefreshMs: 5 * 60 * 1000, // an open kiosk looks for new events this often
+
   welcomeAutoDismissMs: 2800,     // first start only: the welcome closes itself after this
   welcomeWaitsForTapAfterIdle: true, // after an idle reset the welcome stays until someone taps
   chatGreetingDelayMs: 1500,      // AGILA opens this long after the welcome closes

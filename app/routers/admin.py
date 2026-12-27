@@ -7,7 +7,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -197,10 +197,18 @@ def login(
     return {"ok": True}
 
 
+def _send_reset_email(settings: Settings, code: str) -> None:
+    try:
+        send_password_reset_email(settings, code)
+    except AdminRecoveryEmailError as exc:
+        logger.error("Password reset email was not sent: %s", exc)
+
+
 @router.post("/forgot-password")
 def forgot_password(
     body: AdminPasswordResetRequestIn,
     request: Request,
+    background: BackgroundTasks,
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
@@ -232,16 +240,8 @@ def forgot_password(
             )
         )
         db.commit()
-        try:
-            send_password_reset_email(settings, code)
-        except AdminRecoveryEmailError as exc:
-            db.execute(
-                delete(AdminPasswordReset).where(
-                    AdminPasswordReset.code_hash == code_hash
-                )
-            )
-            db.commit()
-            raise problem(503, str(exc)) from exc
+        # Sent after the reply, so neither an error nor a delay reveals that the address matched.
+        background.add_task(_send_reset_email, settings, code)
 
     return {
         "message": (

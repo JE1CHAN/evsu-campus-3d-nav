@@ -11,7 +11,7 @@
 import { icon } from './icons.js';
 import { config } from './config.js';
 import { credits } from './credits.js';
-import { renderBuildingDirectorySections } from './building-panel-sections.js';
+import { closeFacultyProfile, renderBuildingDirectorySections } from './building-panel-sections.js';
 import { getTrendingQuestions } from './faq-service.js';
 
 const TITLES = {
@@ -307,6 +307,7 @@ export function createInfoPanel({
     renderId++;
     inflight?.abort();
     currentBuilding = null;
+    closeFacultyProfile();
     setOpen(false);
   }
 
