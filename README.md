@@ -110,6 +110,7 @@ evsu-campus-navigator/
 │   │   └── faqs.py          # GET  /api/faqs/trending
 │   ├── services/            # Business logic, reusable and testable
 │   │   ├── retrieval.py     # R: query MySQL for relevant records
+│   │   ├── local_words.py   # Tagalog, Waray and Cebuano words AGILA understands
 │   │   ├── llm.py           # A+G: build prompt, call Gemini
 │   │   ├── rate_limit.py    # per-address limit for chat and admin password recovery
 │   │   └── events_provider.py # local fallback and optional SASO calendar feeds
@@ -200,7 +201,7 @@ Built by Matres, Torres, Opsimar, Jugar, and Ara.
 - **Model credits & permission.** The original EVSU campus model is credited in the kiosk's About & credits screen and above. Confirm any additional reused data has permission.
 - **Model size.** Keep `campus.glb` under ~15 MB (the inspector warns you). Slow loading was the problem with the Unity build.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
-- The retrieval is keyword-based. It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
+- The retrieval is keyword-based. Tagalog, Waray and Cebuano words live in `app/services/local_words.py` (have native speakers check them), and small misspellings of names are corrected. It will miss words not listed there; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat retrieval also includes matching office services and service-guide steps from the campus directory.
 - Chat has no login. It accepts 30 questions per minute from one network address (`MAX_QUESTIONS` in `app/routers/chat.py`), which slows abuse but is not a daily cap. Set a quota or budget limit on the Gemini key as well.
 - Behind a reverse proxy, start Uvicorn with `--forwarded-allow-ips <proxy address>`. Otherwise all visitors can appear to share the proxy's address, and so one chat limit.

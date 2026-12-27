@@ -5,11 +5,12 @@ demo: read the campus records, count how many of the question's words each one c
 rank them. The best record decides both the mock answer and the "Show on map" building.
 Upgrade path once it works:
     1. MySQL FULLTEXT indexes + MATCH ... AGAINST   (better ranking, still just SQL)
-    2. Embeddings + a vector store                   (handles synonyms / Tagalog / Waray)
+    2. Embeddings + a vector store                   (handles synonyms and longer phrases)
 """
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from difflib import get_close_matches
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -25,30 +26,33 @@ from app.models.entities import (
     ServiceGuide,
 )
 from app.schemas.chat import ShowOnMap, SourceRef
+from app.services.local_words import LOCAL_HOURS_WORDS, LOCAL_STOPWORDS, LOCAL_WORDS
 
-# Words that carry no search value. Includes a few Tagalog/Waray/Cebuano question words,
-# and "building"/"room" because nearly every record contains them (they'd match everything).
+# Words that carry no search value. "building"/"room" are here because nearly every record
+# contains them (they'd match everything).
 STOPWORDS = {
     "the", "a", "an", "is", "are", "was", "of", "in", "on", "at", "to", "for", "and", "or",
     "where", "what", "when", "who", "which", "how", "can", "does", "do", "i", "me", "my",
     "find", "located", "location", "there", "this", "that", "with", "from", "please",
-    "building", "buildings", "room", "rooms", "office", "offices", "floor", "main",
+    "building", "buildings", "room", "rooms", "office", "offices", "floor", "area", "main",
     "campus", "evsu", "ormoc",
     "tell", "about", "show", "take", "go", "get", "here", "need", "want", "know", "handle", "handles",
     "should", "would", "could", "will", "you", "your", "we", "be", "have", "has", "if", "much", "many",
     # Titles: "Sir Aseo" and "Prof. Morpos" must match on the surname only.
     "sir", "maam", "ma", "am", "mam", "mr", "mrs", "ms", "prof", "professor", "engr", "dr",
-    "ano", "saan", "nasaan", "asa", "diin", "ngain", "ang", "ng", "sa", "ba", "po", "an", "hin",
-}
+} | LOCAL_STOPWORDS
 
 
 # Words that ask about opening hours. They pick the kind of answer, not the record.
 HOURS_WORDS = {
     "time", "hour", "hours", "open", "opens", "opening", "close", "closes", "closing", "closed",
-}
+} | LOCAL_HOURS_WORDS
 
-# Common short forms and the word the records use.
-SHORT_FORMS = {"lab": "laboratory", "labs": "laboratory", "pay": "payment"}
+# Other ways to say a word -> the word the records use.
+SYNONYMS = LOCAL_WORDS | {
+    "lab": "laboratory", "labs": "laboratory", "pay": "payment", "food": "canteen",
+    "eat": "canteen", "qa": "quality", "hr": "human",
+}
 
 
 def _words(text: str) -> list[str]:
@@ -58,13 +62,21 @@ def _words(text: str) -> list[str]:
         for char in unicodedata.normalize("NFKD", text.casefold())
         if not unicodedata.combining(char)
     )
+    plain = re.sub(r"\bdaan nga\b", "old", plain)  # Waray/Cebuano; "daan" alone is Tagalog for "way"
     return re.findall(r"[a-z0-9]+", re.sub(r"['’]s\b", "", plain))
 
 
 def extract_keywords(question: str, max_keywords: int = 6) -> list[str]:
     """'Where is the IT Building?' -> ['it']   (only letters/digits survive)."""
+    words = _words(question)
+    # Waray "it" means "the" ("Hain it library?"), but "Hain it IT Building?" still asks for IT.
+    for i, pair in enumerate(zip(words, words[1:])):
+        if pair in {("hain", "it"), ("diin", "it"), ("ano", "it")}:
+            if not STOPWORDS.issuperset(words[i + 2 :]):
+                del words[i + 1]
+            break
     keywords: list[str] = []
-    for word in _words(question):
+    for word in words:
         if word in STOPWORDS or word in HOURS_WORDS or word in keywords:
             continue
         keywords.append(word)  # short words like "it" or "cs" are kept: they're department codes
@@ -84,8 +96,27 @@ def _found(keyword: str, words: set[str]) -> bool:
     in "laboratory"."""
     if keyword in words:
         return True
-    keyword = SHORT_FORMS.get(keyword, keyword)
+    keyword = SYNONYMS.get(keyword, keyword)
+    if keyword in words:
+        return True
     return len(keyword) > 3 and any(word.startswith(_stem(keyword)) for word in words)
+
+
+def _fix_spelling(keywords: list[str], names: set[str], all_words: set[str]) -> list[str]:
+    """Replace a word no record contains with the closest known one: "libary" -> "library".
+
+    Only words from record names are offered, and the first letter must match, so an unrelated
+    question is not bent into a campus one.
+    """
+    known = names | STOPWORDS | SYNONYMS.keys()
+    fixed: list[str] = []
+    for word in keywords:
+        if len(word) >= 5 and word not in SYNONYMS and not _found(word, all_words):
+            options = sorted(w for w in known if w[0] == word[0] and len(w) >= 5)
+            word = next(iter(get_close_matches(word, options, n=1, cutoff=0.8)), word)
+        if word not in STOPWORDS and word not in fixed:
+            fixed.append(word)
+    return fixed
 
 
 Record = (
@@ -338,7 +369,16 @@ def retrieve_context(
     if selected:
         ctx.buildings.append(selected)
 
-    keywords = extract_keywords(question)
+    indexed = []
+    for kind_index, records in enumerate(kinds):
+        for record in records:
+            name, details = _searchable_text(record)
+            indexed.append((kind_index, record, set(_words(name)), set(_words(f"{name} {details}"))))
+    keywords = _fix_spelling(
+        extract_keywords(question),
+        names=set().union(*(name_words for _, _, name_words, _ in indexed)),
+        all_words=set().union(*(all_words for *_, all_words in indexed)),
+    )
     if not keywords:
         # "Tell me about this building": nothing to search for, so the selected building is the focus.
         if selected:
@@ -351,29 +391,26 @@ def retrieve_context(
 
     asks_hours = not HOURS_WORDS.isdisjoint(_words(question))
     scored: list[tuple[tuple, Record]] = []
-    for kind_index, records in enumerate(kinds):
-        for record in records:
-            name, details = _searchable_text(record)
-            name_words, all_words = set(_words(name)), set(_words(f"{name} {details}"))
-            hits = sum(_found(keyword, all_words) for keyword in keywords)
-            if not hits:
-                continue
-            # Words of the name nobody asked for: "Old Technology Building" has one more than
-            # "Technology Building" when the question says only "technology".
-            extra = sum(
-                not any(_found(keyword, {word}) for keyword in keywords)
-                for word in name_words - STOPWORDS
-            )
-            rank = (
-                hits,
-                sum(_found(keyword, name_words) for keyword in keywords),
-                asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
-                extra == 0,
-                selected is not None and _building_of(record, offices) is selected,
-                -kind_index,
-                -extra,
-            )
-            scored.append((rank, record))
+    for kind_index, record, name_words, all_words in indexed:
+        hits = sum(_found(keyword, all_words) for keyword in keywords)
+        if not hits:
+            continue
+        # Words of the name nobody asked for: "Old Technology Building" has one more than
+        # "Technology Building" when the question says only "technology".
+        extra = sum(
+            not any(_found(keyword, {word}) for keyword in keywords)
+            for word in name_words - STOPWORDS
+        )
+        rank = (
+            hits,
+            sum(_found(keyword, name_words) for keyword in keywords),
+            asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
+            extra == 0,
+            selected is not None and _building_of(record, offices) is selected,
+            -kind_index,
+            -extra,
+        )
+        scored.append((rank, record))
     scored.sort(key=lambda pair: pair[0], reverse=True)
     matches = [record for _, record in scored]
 

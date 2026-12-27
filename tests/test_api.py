@@ -653,6 +653,17 @@ def _add_campus_directory():
         ("Where is the IPDO?", "IPDO is in the Business", "Business Management Building"),
         ("Where is Sir Aseo?", "MARC FRITZ Y. ASEO", "IT Building"),
         ("Where are the biology labs?", "BIOLOGY LABORATORY", "Old Technology Building"),
+        # Tagalog, Waray, Cebuano
+        ("Paano kumuha ng TOR?", "Transcript of Records (TOR)", "IT Building"),
+        ("Anong oras nagsasara ang kahera?", "4:30 PM", "IT Building"),
+        ("Hain it Technology Building?", "found the Technology", "Technology Building"),
+        ("Hain an daan nga Technology Building?", "found the Old Technology", "Old Technology Building"),
+        ("Saan ang daan papunta sa Technology Building?", "found the Technology", "Technology Building"),
+        ("Hain it IT Building?", "found the IT Building", "IT Building"),
+        ("Unsa orasa mo-abli ang registrar?", "Office of the Campus Registrar", "IT Building"),
+        # Misspellings
+        ("Where is the regstrar?", "Office of the Campus Registrar", "IT Building"),
+        ("Old Technolgy bulding", "found the Old Technology", "Old Technology Building"),
     ],
 )
 def test_mock_answers_with_the_right_record(client, question, in_answer, building):
@@ -660,6 +671,16 @@ def test_mock_answers_with_the_right_record(client, question, in_answer, buildin
     body = client.post("/api/chat", json={"question": question}).json()
     assert in_answer in body["answer"]
     assert body["show_on_map"]["name"] == building
+
+
+@pytest.mark.parametrize(
+    "question", ["Where is the parking lot?", "Who is the president?", "Saan ang simbahan?"]
+)
+def test_spelling_correction_leaves_unknown_places_unanswered(client, question):
+    _add_campus_directory()
+    body = client.post("/api/chat", json={"question": question}).json()
+    assert body["show_on_map"] is None
+    assert "not sure" in body["answer"].lower()
 
 
 def test_gemini_context_has_directory_offices_and_only_real_staff(client):
@@ -688,3 +709,5 @@ def test_services_directory_reports_half_hour_closing_time(client):
 def test_mock_uses_the_selected_building_for_this_building_questions(client):
     body = client.post("/api/chat", json={"question": "Tell me about this building", "building_id": 1}).json()
     assert body["show_on_map"]["object_name"] == "building_it"
+    misspelled = client.post("/api/chat", json={"question": "Tell me about this bulding", "building_id": 1})
+    assert misspelled.json()["show_on_map"]["object_name"] == "building_it"
