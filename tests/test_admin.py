@@ -54,7 +54,7 @@ def test_admin_page_and_assets_are_served(client):
     assert 'id="reset-form"' in page.text
     assert page.text.count('href="../"') == 2
     assert '<a class="btn login__kiosk" href="../">' in page.text
-    assert '<a class="btn btn--bar" href="../" aria-label="Back to kiosk">' in page.text
+    assert '<a class="rail__btn" href="../" title="Back to kiosk" aria-label="Back to kiosk">' in page.text
     assert client.get("/admin/admin.js").status_code == 200
     assert client.get("/admin/admin.css").status_code == 200
     assert client.get("/assets/agila_favicon.png").status_code == 200
