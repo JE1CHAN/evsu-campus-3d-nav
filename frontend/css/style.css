@@ -416,7 +416,7 @@ html[data-pointer] .map-canvas:focus-visible { outline: none; }   /* the ring fr
 .search__results .btn { margin: var(--s2) var(--s3) var(--s3); }
 .search__results .row { line-height: 1.3; overflow-wrap: anywhere; }
 .search__results .row:disabled { cursor: default; background: none; color: inherit; }
-.search__detail { display: block; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; }
+.search__detail, .row__detail { display: block; color: var(--text-muted); font-size: var(--text-sm); font-weight: 500; }
 
 .map-controls {
   position: absolute;

@@ -100,6 +100,26 @@ export function createInfoPanel({
     return row;
   }
 
+  function officeRow(office) {
+    const row = el('li');
+    const button = el('button', 'row');
+    button.type = 'button';
+    const copy = el('span');
+    const detail = [office.building.name, office.floor].filter(Boolean).join(' · ');
+    copy.append(el('span', undefined, office.name), el('span', 'row__detail', detail));
+    button.append(iconSpan('concierge-bell'), copy);
+    button.addEventListener('click', () => selectBuilding(office.building.spline_object_name, office.id));
+    row.append(button);
+    return row;
+  }
+
+  /** Not cached: offices added on the admin page show up without restarting the kiosk. */
+  async function getOffices() {
+    const response = await fetch(`${apiBase}/buildings/offices`);
+    if (!response.ok) throw new Error(`API error ${response.status}`);
+    return response.json();
+  }
+
   function renderRows(list, rows) {
     list.replaceChildren(...rows.map(buildingRow));
     return list;
@@ -117,6 +137,16 @@ export function createInfoPanel({
 
     show(TITLES[section], el('p', 'note', 'Loading…'));
     try {
+      if (section === 'offices') {
+        const offices = await getOffices();
+        if (id !== renderId) return;
+        const list = el('ul', 'list');
+        list.append(...offices.map(officeRow));
+        show(TITLES.offices, offices.length ? list
+          : el('p', 'note', 'No offices are listed yet. Try Buildings, or ask AGILA.'));
+        return;
+      }
+
       const all = await getBuildings();
       if (id !== renderId) return;
 

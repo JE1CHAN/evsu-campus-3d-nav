@@ -365,6 +365,21 @@ def test_building_by_spline_object_includes_directory_rooms_and_faculty(client):
     ]
 
 
+def test_offices_list_has_every_office_on_the_map_by_name(client):
+    with TestSession() as db:
+        db.add_all([
+            BuildingDirectoryOffice(id="itb-accounting", building_id=1, name="Accounting Office"),
+            BuildingDirectoryOffice(id="off-map", name="Annex Office",
+                                    building=Building(name="Annex")),
+        ])
+        db.commit()
+    offices = client.get("/api/buildings/offices").json()
+    assert [office["name"] for office in offices] == ["Accounting Office", "IT Faculty Office"]
+    assert offices[1]["id"] == "itb-it-faculty"
+    assert offices[1]["floor"] == "1st Floor"
+    assert offices[1]["building"]["spline_object_name"] == "building_it"
+
+
 def test_unknown_building_returns_404(client):
     assert client.get("/api/buildings/by-object/building_nope").status_code == 404
     assert client.get("/api/buildings/999").status_code == 404

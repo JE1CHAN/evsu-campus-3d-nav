@@ -42,21 +42,12 @@ export const config = {
   },
 
   /**
-   * Map shortcuts for "Offices" and "Facilities".
+   * Map shortcuts for "Facilities". (Offices come from the database: GET /api/buildings/offices.)
    * Each entry is the 3D object name of a building (same as buildings.spline_object_name in MySQL).
-   * TODO(team): edit these lists when the real campus data is ready. A name that is not in the
+   * TODO(team): edit this list when the real campus data is ready. A name that is not in the
    * database is skipped, so a typo here never breaks the page.
    */
   groups: {
-    offices: [
-      'building_admin',
-      'building_saso',
-      'building_alumni_office',
-      'building_rotc_ssg',
-      'building_research_development',
-      'building_maintenance_office',
-      'building_guardhouse',
-    ],
     facilities: [
       'building_library',
       'building_canteen',
