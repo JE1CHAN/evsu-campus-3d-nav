@@ -136,7 +136,7 @@
     <div class="map-route" id="map-route" role="group" aria-label="Walking route" hidden>
       <span class="map-route__dot" aria-hidden="true"></span>
       <span class="map-route__copy" id="map-route-copy" aria-live="polite"></span>
-      <button class="map-route__clear" id="map-route-clear" type="button">Clear route</button>
+      <button class="map-route__clear" id="map-route-clear" type="button">Clear<span class="map-route__word"> route</span></button>
     </div>
 
     <!-- Loader lives inside the map area so the rail stays usable -->
@@ -189,10 +189,6 @@
     </header>
 
     <div class="bulletin-toolbar">
-      <div class="bulletin-toolbar-actions">
-        <button type="button" class="bulletin-refresh-btn" id="bulletin-refresh-btn">Refresh</button>
-      </div>
-
       <div class="bulletin-tabs-row">
         <div class="t-tabs" id="bulletin-tabs" role="tablist" aria-label="Filter bulletin">
           <span class="t-tabs-pill" aria-hidden="true"></span>
@@ -204,6 +200,7 @@
                   aria-selected="false" tabindex="-1" aria-controls="bulletin-list">Announcements</button>
         </div>
         <span class="bulletin-count" id="bulletin-count" aria-live="polite"></span>
+        <button type="button" class="bulletin-refresh-btn" id="bulletin-refresh-btn">Refresh</button>
       </div>
     </div>
 

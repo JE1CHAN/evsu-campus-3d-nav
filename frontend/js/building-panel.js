@@ -308,5 +308,7 @@ export function createInfoPanel({
     close,
     isOpen: () => isOpen,
     currentBuildingId: () => currentBuilding?.id ?? null,
+    buildingName: async (objectName) =>
+      (await getBuildings()).find((b) => b.spline_object_name === objectName)?.name,
   };
 }

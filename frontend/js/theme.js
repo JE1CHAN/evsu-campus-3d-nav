@@ -30,11 +30,6 @@ function syncThemeToggle(isDark) {
   if (iconSwap) {
     iconSwap.dataset.state = isDark ? 'b' : 'a';
   }
-
-  const label = btn.querySelector('.rail__label');
-  if (label) {
-    label.textContent = isDark ? 'Light mode' : 'Dark mode';
-  }
 }
 
 /** Colours and light levels for the 3D scene, taken from the CSS variables. */

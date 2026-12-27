@@ -57,11 +57,11 @@
   --text: #f5f1ea;
   --text-muted: #9ca3af;
   --line: #23272e;
-  --track: #1b1e23;
+  --track: #262a31;
 
   --secondary: #a11729;      /* still the rail and chat header colour */
   --on-secondary: #ffffff;
-  --secondary-ink: #e03a50;  /* lighter tint for text and icons on dark: 8.1:1 (the brief's #a8494b is only 3.1:1) */
+  --secondary-ink: #ff6b7d;  /* lighter tint for text and icons on dark: 6.7:1 */
   --heading: #ffffff;
 
   --accent: #f5c400;
@@ -77,7 +77,7 @@
 :root {
   /* type: two families only */
   --font-head: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-body: "Public Sans", system-ui, sans-serif;   /* same local files as the admin page, works offline */
 
   --text-sm: 1rem;        /* 16px meta text */
   --text-base: 1.125rem;  /* 18px body (kiosk minimum) */
@@ -90,7 +90,11 @@
   --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
   --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
 
-  --radius: 4px;          /* the only corner radius, except round buttons and pins */
+  --radius: 12px;         /* rows and fields; buttons are full pills */
+  --radius-lg: 22px;      /* floating panels */
+  --red-fill: linear-gradient(170deg, #c02a3f, #a11729 55%, #8a1022);   /* selected item and main buttons */
+  --gloss: inset 0 1px 0 rgb(255 255 255 / .22);
+  --shadow-float: 0 1px 2px rgb(28 25 23 / .08), 0 8px 24px rgb(28 25 23 / .14);   /* anything over the map */
   --tap: 48px;            /* minimum touch target */
 
   /* layout */

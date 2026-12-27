@@ -48,13 +48,18 @@ function formatRouteName(objectName) {
     .join(' ');
 }
 
-function updateRouteStatus(route) {
-  routeStatus.hidden = !route;
-  if (!route) return;
+let currentRoute = null;
+
+async function updateRouteStatus(route) {
+  currentRoute = route;
+  if (!route) { routeStatus.hidden = true; return; }
+  const name = await panel.buildingName(route.objectName).catch(() => null) ?? formatRouteName(route.objectName);
+  if (route !== currentRoute) return;   // cleared or changed while the name was loading
+  routeStatus.hidden = false;
   routeStatus.dataset.state = route.available ? 'ready' : 'unavailable';
   routeCopy.textContent = route.available
-    ? `Main Gate to ${formatRouteName(route.objectName)}`
-    : `No mapped walkway to ${formatRouteName(route.objectName)} yet.`;
+    ? `Main Gate to ${name}`
+    : `No mapped walkway to ${name} yet.`;
 }
 
 // --- parts ---------------------------------------------------------------------------------
@@ -324,6 +329,12 @@ function resetKiosk() {
   setWelcomePose('idle');
   welcome.show({ waitForTap: config.welcomeWaitsForTapAfterIdle });
 }
+
+// Which input was used last: CSS shows the map's focus ring only after the Tab key.
+document.addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = ''; }, true);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Tab') delete document.documentElement.dataset.pointer;
+}, true);
 
 // --- keyboard -----------------------------------------------------------------------------
 document.addEventListener('keydown', (event) => {
