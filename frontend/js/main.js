@@ -279,7 +279,7 @@ async function loadMap() {
     if (!viewer) {
       const { createMapCanvas } = await import('./campus-viewer.js');
       viewer = createMapCanvas({
-        canvas: $('#campus-canvas'), pin: $('#map-pin'),
+        canvas: $('#campus-canvas'), pin: $('#map-pin'), startMarker: $('#map-start'),
         onBuildingClick: (name) => panel.selectBuilding(name),
         onRouteChange: updateRouteStatus,
       });

@@ -63,6 +63,11 @@ The Unity project can export its NavMesh-generated route corners for the web map
    NavMesh corners. If the file is missing or cannot be aligned, the existing GLB surface fallback
    remains available.
 
+The first corners of every route were edited by hand so that walks start at the pedestrian gate to
+the right of the campus sign. A new export starts at the sign again: before exporting, move the
+Unity route start to that gate, or redo the edit afterwards. Leave the exported `entrance` point at
+the sign, because it helps line up the two coordinate systems.
+
 ## Step 4 — Export `.glb` from Blender
 
 `File > Export > glTF 2.0 (.glb/.gltf)`
