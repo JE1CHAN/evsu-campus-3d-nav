@@ -143,7 +143,9 @@ External integrations require valid server-side configuration and appropriate ac
 ### Controls implemented in the application
 
 - Admin endpoints are protected by a signed, expiring session cookie after login. The cookie is `HttpOnly` and `SameSite=Strict`; the `Secure` flag is enabled when requests use HTTPS.
-- Admin login uses one configured shared password and a constant-time comparison. Five failed attempts from an IP address trigger a five-minute in-process lockout.
+- The initial admin password comes from server configuration and is checked with a constant-time comparison. After an email reset, the replacement is stored as a salted PBKDF2 hash in the database; it takes precedence over the configured bootstrap password.
+- Password recovery emails a 6-digit code to the configured recovery email. The database stores only an HMAC hash, the code expires after 10 minutes, and five failed verification attempts invalidate it. SMTP and an independent `ADMIN_SECRET` must be configured on the server. Resetting the password increments the auth version and invalidates existing sessions.
+- Five failed login attempts from an IP address trigger a five-minute in-process lockout. Reset requests are limited to three per IP in a 15-minute in-process window.
 - Request schemas validate fields and lengths. SQLAlchemy binds query values rather than concatenating user input into SQL.
 - The app sets `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` response headers.
 - Gemini and Google Calendar credentials are consumed on the server. They should never be placed in frontend JavaScript or committed to source control.
@@ -152,6 +154,8 @@ External integrations require valid server-side configuration and appropriate ac
 
 - Chat is a public, unauthenticated endpoint. A public deployment should account for abuse and Gemini quota use, for example with suitable gateway-level rate limits and monitoring.
 - Admin access uses a shared password rather than individual accounts and roles. The failed-login counter is in memory, so a restart clears it and separate worker processes do not share it.
+- The recovery email and SMTP service are operational dependencies. Keep the recovery inbox monitored and SMTP credentials private; the in-process reset-request limit is not shared across workers.
+- Email recovery requires the `admin_credentials` and `admin_password_reset_tokens` tables. Apply or rerun `database/add_admin_password_recovery.sql` on an existing database before enabling code verification.
 - The application does not itself set HSTS or a Content Security Policy. Use HTTPS at the deployment reverse proxy and configure HSTS there after HTTPS is established; do not claim these headers are already supplied by this app.
 - The admin cookie is only marked `Secure` over HTTPS. Production should therefore be served over HTTPS.
 - Keep secrets in deployment configuration, restrict access to service-account files, and never include credential values in defense slides, logs or screenshots.

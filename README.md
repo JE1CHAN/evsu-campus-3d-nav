@@ -243,12 +243,25 @@ specializations and educational background as separate lists.
    or faculty room assignments exist. If either check fails, stop and prepare a data-specific
    migration instead of dropping those records. Existing databases must also run
    `database/migrate_faculty_profiles.sql` to add the profile-detail columns before deployment.
-2. Set `ADMIN_PASSWORD` in `.env` to a long, unique password. The admin API remains disabled
-   when it is empty. `ADMIN_SECRET` is optional; set a random secret to independently sign
-   session cookies. Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).
-3. Start the server and open `http://127.0.0.1:8000/admin/`. The page is not linked from the kiosk.
+   Run or rerun `database/add_admin_password_recovery.sql` to add the recovery tables and code
+   attempt counter (safe to rerun).
+2. Set `ADMIN_PASSWORD` in `.env` to a long, unique bootstrap password. The admin API remains
+   disabled when it is empty and no reset password has been saved. Set `ADMIN_SECRET` to a long,
+   random secret to independently sign session cookies; it is required for email recovery.
+   Login sessions expire after `ADMIN_SESSION_HOURS` (8 by default).
+3. To enable **Forgot password?**, configure `ADMIN_RECOVERY_EMAIL`, `ADMIN_SMTP_HOST` and
+   `ADMIN_SMTP_FROM_EMAIL`. Set SMTP credentials if the mail server needs them; port 587 with
+   `ADMIN_SMTP_STARTTLS=true` is the default. Keep SMTP credentials in server configuration,
+   never frontend code. The app emails a 6-digit code; it expires after 10 minutes and allows
+   five verification attempts. After a successful reset, the new
+   password is stored as a hash in `admin_credentials` and takes precedence over `ADMIN_PASSWORD`.
+   Keep `ADMIN_SECRET` configured afterward; the admin API will reject saved credentials without it.
+   To return to the bootstrap password after a recovery, back up the database and delete the
+   singleton row from `admin_credentials`.
+4. Start the server and open `http://127.0.0.1:8000/admin/`. The page is not linked from the kiosk.
 
 After five incorrect password attempts from the same IP, login is blocked for five minutes.
+Password-reset requests are limited to three per IP in a 15-minute window.
 Use HTTPS outside local development so the session cookie is marked secure. The admin edits local
 events in the existing `events` table. With Google Calendar active, timed Google Calendar events
 can also be added and edited from the admin when the service-account key is configured and the

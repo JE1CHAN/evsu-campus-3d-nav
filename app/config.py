@@ -18,10 +18,17 @@ class Settings(BaseSettings):
     chat_provider: Literal["mock", "gemini"] = "mock"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash"
-    # Admin page (/admin). Empty keeps the admin API switched off.
+    # Admin page (/admin). A password hash saved after recovery overrides this bootstrap password.
     admin_password: str = ""
     admin_secret: str = ""
     admin_session_hours: int = Field(default=8, ge=1, le=168)
+    admin_recovery_email: str = ""
+    admin_smtp_host: str = ""
+    admin_smtp_port: int = Field(default=587, ge=1, le=65535)
+    admin_smtp_username: str = ""
+    admin_smtp_password: str = ""
+    admin_smtp_from_email: str = ""
+    admin_smtp_starttls: bool = True
     events_source: Literal["local", "google_calendar", "ical"] = "local"
     saso_calendar_confirmed: bool = False
     google_calendar_id: str = ""

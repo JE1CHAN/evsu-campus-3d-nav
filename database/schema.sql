@@ -210,3 +210,25 @@ CREATE TABLE IF NOT EXISTS service_guides (
   PRIMARY KEY (id),
   UNIQUE KEY uq_service_guides_slug (slug)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 10. admin password recovery
+--     The recovery flow stores only a password hash and an HMAC of the emailed code.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin_credentials (
+  id            INT UNSIGNED NOT NULL,
+  password_hash VARCHAR(512) NOT NULL,
+  auth_version  INT UNSIGNED NOT NULL DEFAULT 1,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
+  token_hash     CHAR(64) NOT NULL,
+  expires_at     DATETIME NOT NULL,
+  attempt_count  INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (token_hash),
+  KEY idx_admin_password_reset_expires (expires_at)
+) ENGINE=InnoDB;

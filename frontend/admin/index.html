@@ -21,16 +21,56 @@
     <form class="login__form" id="login-form" novalidate>
       <h1>Campus admin</h1>
       <p class="muted">For SASO and campus staff. Sign in to add events and update rooms.</p>
+      <p class="login__status" id="login-status" role="status" aria-live="polite" hidden></p>
       <div class="t-input-wrap field">
         <label for="login-password">Password</label>
         <div class="t-input control"><input id="login-password" name="password" type="password" autocomplete="current-password"></div>
         <p class="t-error-msg field__error" role="alert"></p>
       </div>
       <button class="btn btn--solid" type="submit" id="login-submit">Sign in</button>
+      <button class="login__link" type="button" id="show-forgot">Forgot password?</button>
       <a class="btn login__kiosk" href="../">
         <span data-icon="map" data-icon-size="20"></span>Back to kiosk
       </a>
-      <p class="muted login__off" id="login-off" hidden>The admin page is switched off. Ask the developer to set ADMIN_PASSWORD on the server.</p>
+      <p class="login__off" id="login-off" hidden>The admin page is switched off. Ask the developer to set ADMIN_PASSWORD on the server.</p>
+    </form>
+
+    <form class="login__form" id="forgot-form" novalidate hidden>
+      <h1>Reset admin password</h1>
+      <p class="muted">Enter the recovery email configured for this admin account. If it matches, we will send a 6-digit verification code.</p>
+      <div class="t-input-wrap field" id="forgot-email-wrap">
+        <label for="forgot-email">Recovery email</label>
+        <div class="t-input control"><input id="forgot-email" name="email" type="email" autocomplete="email" maxlength="254"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <p class="login__status" id="forgot-status" role="status" aria-live="polite" hidden></p>
+      <button class="btn btn--solid" type="submit" id="forgot-submit">Send verification code</button>
+      <button class="login__link" type="button" id="back-to-login">Back to sign in</button>
+    </form>
+
+    <form class="login__form" id="reset-form" novalidate hidden>
+      <h1>Verify code and reset password</h1>
+      <p class="muted">Enter the 6-digit code from your email and choose a password with at least 8 characters. The code expires after 10 minutes and allows up to 5 attempts.</p>
+      <input id="reset-email" name="email" type="hidden">
+      <div class="t-input-wrap field" id="reset-code-wrap">
+        <label for="reset-code">Email verification code</label>
+        <div class="t-input control"><input id="reset-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <div class="t-input-wrap field" id="new-password-wrap">
+        <label for="new-password">New password</label>
+        <div class="t-input control"><input id="new-password" name="new-password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <div class="t-input-wrap field" id="confirm-password-wrap">
+        <label for="confirm-password">Confirm new password</label>
+        <div class="t-input control"><input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <p class="login__status" id="reset-status" role="status" aria-live="polite" hidden></p>
+      <button class="btn btn--solid" type="submit" id="reset-submit">Verify code and save password</button>
+      <button class="login__link" type="button" id="reset-back-to-forgot">Request another code</button>
+      <button class="login__link" type="button" id="reset-back-to-login">Back to sign in</button>
     </form>
   </div>
 </main>

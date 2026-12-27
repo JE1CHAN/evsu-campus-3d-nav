@@ -93,6 +93,18 @@ function toast(message, kind = 'ok') {
   toastTimer = setTimeout(() => toastEl.classList.remove('is-open'), kind === 'error' ? 6000 : 3500);
 }
 
+function setFeedback(element, message, kind) {
+  element.textContent = message;
+  element.dataset.kind = kind;
+  element.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  element.setAttribute('aria-live', kind === 'error' ? 'assertive' : 'polite');
+  element.hidden = false;
+}
+function clearFeedback(element) {
+  element.textContent = '';
+  element.hidden = true;
+}
+
 // --- field error shake (transitions.dev: error state shake) ----------------------------------
 function showFieldError(wrap, message) {
   const box = wrap.querySelector('.t-input');
@@ -1021,6 +1033,11 @@ tabs.forEach((tab, i) => {
 // --- sign in / out ---------------------------------------------------------------------------
 const loginBox = $('#login'); const shell = $('#shell');
 const loginMascot = $('#login-mascot');
+const authForms = {
+  login: $('#login-form'),
+  forgot: $('#forgot-form'),
+  reset: $('#reset-form'),
+};
 const loginGuard = mascot('admin_login', 'login');
 const loginOffMascot = mascot('admin_off', 'login');
 loginOffMascot.hidden = true;
@@ -1030,11 +1047,27 @@ function setLoginOff(off) {
   loginGuard.hidden = off;
   loginOffMascot.hidden = !off;
 }
+function showAuthForm(name) {
+  shell.hidden = true;
+  loginBox.hidden = false;
+  for (const [key, form] of Object.entries(authForms)) form.hidden = key !== name;
+}
 function showLogin(off = false) {
-  shell.hidden = true; loginBox.hidden = false;
+  showAuthForm('login');
   setLoginOff(off);
   $('#login-password').value = '';
+  clearFeedback($('#login-status'));
   $('#login-password').focus();
+}
+function showForgot() {
+  clearFeedback($('#forgot-status'));
+  showAuthForm('forgot');
+  $('#forgot-email').focus();
+}
+function showReset(email) {
+  showAuthForm('reset');
+  $('#reset-email').value = email;
+  $('#reset-code').focus();
 }
 async function showApp() {
   loginBox.hidden = true; shell.hidden = false;
@@ -1050,6 +1083,63 @@ $('#login-form').addEventListener('submit', async (event) => {
   catch (error) {
     if (error.status === 503) setLoginOff(true);
     showFieldError(wrap, error.message);
+  } finally { button.disabled = false; }
+});
+$('#show-forgot').addEventListener('click', showForgot);
+$('#back-to-login').addEventListener('click', () => showLogin());
+$('#reset-back-to-forgot').addEventListener('click', showForgot);
+$('#reset-back-to-login').addEventListener('click', () => showLogin());
+$('#forgot-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('#forgot-email');
+  const wrap = $('#forgot-email-wrap');
+  if (!input.value.trim() || !input.checkValidity()) {
+    showFieldError(wrap, 'Enter a valid recovery email address.');
+    return;
+  }
+  const button = $('#forgot-submit');
+  button.disabled = true;
+  $('#forgot-status').hidden = true;
+  try {
+    const result = await api('POST', '/forgot-password', { email: input.value.trim() });
+    setFeedback($('#reset-status'), `${result.message} Enter the code if you receive one.`, 'info');
+    showReset(input.value.trim());
+  } catch (error) {
+    setFeedback($('#forgot-status'), error.message, 'error');
+  } finally { button.disabled = false; }
+});
+$('#reset-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = $('#reset-email').value;
+  const code = $('#reset-code').value.trim();
+  const password = $('#new-password').value;
+  const confirmation = $('#confirm-password').value;
+  if (!/^[0-9]{6}$/.test(code)) {
+    showFieldError($('#reset-code-wrap'), 'Enter the 6-digit code from your email.');
+    return;
+  }
+  if (password.length < 8) {
+    showFieldError($('#new-password-wrap'), 'Use at least 8 characters.');
+    return;
+  }
+  if (password !== confirmation) {
+    showFieldError($('#confirm-password-wrap'), 'The passwords do not match.');
+    return;
+  }
+  const button = $('#reset-submit');
+  button.disabled = true;
+  clearFeedback($('#reset-status'));
+  try {
+    await api('POST', '/reset-password', {
+      email,
+      code,
+      new_password: password,
+      confirm_password: confirmation,
+    });
+    showLogin();
+    setFeedback($('#login-status'), 'Password reset. Sign in with your new password.', 'success');
+  } catch (error) {
+    setFeedback($('#reset-status'), error.message, 'error');
   } finally { button.disabled = false; }
 });
 $('#logout').addEventListener('click', async () => {
