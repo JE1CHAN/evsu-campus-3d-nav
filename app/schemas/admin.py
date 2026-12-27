@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+MAX_SORT_ORDER = 9999
+
 
 def _clean(value: str | None) -> str | None:
     if value is None:
@@ -65,7 +67,7 @@ class DirectoryRoomIn(BaseModel):
     building_id: int
     name: str = Field(max_length=255)
     floor: str = Field(default="", max_length=60)
-    sort_order: int = Field(default=0, ge=0)
+    sort_order: int = Field(default=0, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod
@@ -85,7 +87,7 @@ class DirectoryRoomPatch(BaseModel):
     building_id: int | None = None
     name: str | None = Field(None, max_length=255)
     floor: str | None = Field(None, max_length=60)
-    sort_order: int | None = Field(None, ge=0)
+    sort_order: int | None = Field(None, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod
@@ -118,7 +120,7 @@ class DirectoryStaffIn(BaseModel):
     avatar: str | None = Field(None, max_length=500)
     specializations: list[str] = Field(default_factory=list, max_length=50)
     education: list[str] = Field(default_factory=list, max_length=50)
-    sort_order: int = Field(default=0, ge=0)
+    sort_order: int = Field(default=0, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod
@@ -147,7 +149,7 @@ class DirectoryStaffPatch(BaseModel):
     avatar: str | None = Field(None, max_length=500)
     specializations: list[str] | None = Field(None, max_length=50)
     education: list[str] | None = Field(None, max_length=50)
-    sort_order: int | None = Field(None, ge=0)
+    sort_order: int | None = Field(None, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod
@@ -185,7 +187,7 @@ class DirectoryOfficeIn(BaseModel):
     building_id: int
     name: str = Field(max_length=200)
     floor: str = Field(default="", max_length=60)
-    sort_order: int = Field(default=0, ge=0)
+    sort_order: int = Field(default=0, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod
@@ -205,7 +207,7 @@ class DirectoryOfficePatch(BaseModel):
     building_id: int | None = None
     name: str | None = Field(None, max_length=200)
     floor: str | None = Field(None, max_length=60)
-    sort_order: int | None = Field(None, ge=0)
+    sort_order: int | None = Field(None, ge=0, le=MAX_SORT_ORDER)
 
     @field_validator("name")
     @classmethod

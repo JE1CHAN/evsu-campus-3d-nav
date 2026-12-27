@@ -3,10 +3,12 @@ import base64
 import binascii
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 
 from fastapi import Depends, HTTPException, Request
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -14,6 +16,7 @@ from app.database import get_db
 from app.models.entities import AdminCredential
 from app.services.rate_limit import too_many_requests
 
+logger = logging.getLogger(__name__)
 COOKIE = "evsu_admin"
 MAX_FAILS = 5
 WINDOW_SECONDS = 300
@@ -130,12 +133,28 @@ def too_many_recovery_requests(ip: str) -> bool:
     )
 
 
+def load_credential(db: Session) -> AdminCredential | None:
+    try:
+        return db.get(AdminCredential, 1)
+    except ProgrammingError as exc:  # MySQL's error for a missing table
+        logger.error("Could not read admin_credentials: %s", exc.orig)
+        # 500, not 503: the sign-in page shows 503 as "switched off".
+        raise HTTPException(
+            500,
+            {
+                "message": "The database needs an update before you can sign in. Ask the "
+                "developer to run database/add_admin_password_recovery.sql.",
+                "field": None,
+            },
+        ) from exc
+
+
 def require_admin(
     request: Request,
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> None:
-    credential = db.get(AdminCredential, 1)
+    credential = load_credential(db)
     if not settings.admin_password and credential is None:
         raise HTTPException(503, "Admin page is switched off. Set ADMIN_PASSWORD in .env.")
     if credential is not None and not settings.admin_secret:

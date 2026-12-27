@@ -2,6 +2,7 @@
 from datetime import datetime
 
 import pytest
+from sqlalchemy.exc import ProgrammingError
 
 from app.config import Settings, get_settings
 from app.main import app
@@ -592,6 +593,31 @@ def test_kiosk_directory_admin_updates_canonical_rooms_and_offices(admin):
     detail = admin.get("/api/buildings/by-object/building_it").json()
     assert "Learning Commons" not in [room["name"] for room in detail["directory_rooms"]]
     assert "Registrar Annex" not in [office["name"] for office in detail["directory_offices"]]
+
+
+@pytest.mark.parametrize("path", ["rooms", "offices"])
+def test_display_order_too_large_for_the_database_is_rejected(admin, path):
+    response = admin.post(
+        f"/api/admin/directory/{path}",
+        json={"building_id": 1, "name": "Big order", "sort_order": 99_999_999_999},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][-1] == "sort_order"
+
+
+def test_sign_in_explains_a_missing_credentials_table(client, monkeypatch):
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_password="secret")
+
+    def missing_table(*_args, **_kwargs):
+        raise ProgrammingError("SELECT", {}, Exception("no such table"))
+
+    monkeypatch.setattr(TestSession.class_, "get", missing_table)
+    try:
+        response = client.post("/api/admin/login", json={"password": "secret"})
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+    assert response.status_code == 500
+    assert "add_admin_password_recovery.sql" in response.json()["detail"]["message"]
 
 
 def test_building_rename_preserves_map_object_name_and_rejects_duplicate(admin):
