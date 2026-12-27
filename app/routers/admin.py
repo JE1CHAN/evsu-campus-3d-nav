@@ -314,10 +314,10 @@ def login(
         raise problem(401, "That password is not right.", "password")
     auth.clear_fails(ip)
     auth_version = credential.auth_version if credential else 0
+    # No max_age: the browser drops the cookie when it closes. The token still expires by itself.
     response.set_cookie(
         auth.COOKIE,
         auth.make_token(settings, auth_version=auth_version),
-        max_age=settings.admin_session_hours * 3600,
         httponly=True,
         samesite="strict",
         secure=request.url.scheme == "https",
