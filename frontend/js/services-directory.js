@@ -236,6 +236,8 @@ export function initServicesDirectory({
   let activeRequest = null;
   let toastTimer = null;
   let headerTimer = null;
+  let wantedOffice = null;       // slug to show once the directory has loaded
+  let wantedGuide = 'clearance';
   const checkedKeys = new Set();
   let syncSearchClearButton = () => {};
 
@@ -655,7 +657,8 @@ export function initServicesDirectory({
       guides = data.guides;
       loadState = 'ready';
       renderOffices();
-      renderGuide('clearance');
+      renderGuide(wantedGuide);
+      showWantedOffice();
       updateClearanceCallout();
       if (searchQuery.trim().toLocaleLowerCase() === 'clearance') showPage(2);
     } catch (error) {
@@ -676,7 +679,17 @@ export function initServicesDirectory({
     }
   }
 
-  function open({ guideSlug = null } = {}) {
+  /** Scroll to the office a search result asked for and open its services. */
+  function showWantedOffice() {
+    if (!wantedOffice || loadState !== 'ready') return;
+    const card = list.querySelector(`[data-office-slug="${CSS.escape(wantedOffice)}"]`);
+    wantedOffice = null;
+    if (!card) return;
+    card.querySelector('.t-acc[data-open="false"] .t-acc-head')?.click();
+    list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  }
+
+  function open({ guideSlug = null, officeSlug = null } = {}) {
     if (!isOpen) {
       isOpen = true;
       panel.dataset.open = 'true';
@@ -689,7 +702,9 @@ export function initServicesDirectory({
       });
       onOpenChange?.(true);
     }
+    wantedOffice = officeSlug;
     if (guideSlug) {
+      wantedGuide = guideSlug;
       if (loadState === 'ready') {
         renderGuide(guideSlug);
         showPage(2);
@@ -697,7 +712,14 @@ export function initServicesDirectory({
         showPage(2);
       }
     } else {
+      if (officeSlug) {          // the card may be hidden by an earlier filter
+        searchQuery = '';
+        searchInput.value = '';
+        syncSearchClearButton();
+        setCategory(tabs[0]);
+      }
       showPage(1);
+      showWantedOffice();
     }
     if (loadState === 'idle' || loadState === 'error') void loadServices();
   }

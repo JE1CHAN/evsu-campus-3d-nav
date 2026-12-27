@@ -98,6 +98,7 @@ evsu-campus-navigator/
 │   │   ├── chat.py          # Pydantic: ChatRequest / ChatResponse
 │   │   ├── campus.py        # Pydantic: building / room / faculty / FAQ responses
 │   │   ├── events.py        # Pydantic: bulletin feed responses
+│   │   ├── search.py        # Pydantic: search bar results
 │   │   ├── admin.py         # Pydantic: staff editing requests and responses
 │   │   └── services.py      # Pydantic: office directory and guide responses
 │   ├── routers/             # HTTP layer only — thin, no business logic
@@ -107,6 +108,7 @@ evsu-campus-navigator/
 │   │   ├── admin_auth.py    # signed admin sessions and login lockout
 │   │   ├── events.py        # GET  /api/events         (local / SASO bulletin)
 │   │   ├── services.py      # GET  /api/services       (offices and guides)
+│   │   ├── search.py        # GET  /api/search?q=      (search bar: everything but events)
 │   │   └── faqs.py          # GET  /api/faqs/trending
 │   ├── services/            # Business logic, reusable and testable
 │   │   ├── retrieval.py     # R: query MySQL for relevant records

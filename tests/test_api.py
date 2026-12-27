@@ -711,3 +711,62 @@ def test_mock_uses_the_selected_building_for_this_building_questions(client):
     assert body["show_on_map"]["object_name"] == "building_it"
     misspelled = client.post("/api/chat", json={"question": "Tell me about this bulding", "building_id": 1})
     assert misspelled.json()["show_on_map"]["object_name"] == "building_it"
+
+
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("registrar", ("office", "Office of the Campus Registrar")),
+        ("reg", ("office", "Office of the Campus Registrar")),       # still typing
+        ("regstrar", ("office", "Office of the Campus Registrar")),  # misspelled
+        ("kahera", ("office", "Cashier & Accounting Office")),       # Tagalog
+        ("technology", ("building", "Technology Building")),
+        ("biology lab", ("room", "BIOLOGY LABORATORY")),
+        ("ipdo", ("directory_office", "IPDO")),
+        ("aseo", ("staff", "PROF. MARC FRITZ Y. ASEO")),
+        ("sample one", ("faculty", "Prof. Sample One")),
+        ("tor", ("service", "Transcript of Records (TOR)")),
+        ("clearance", ("guide", "How do I get a clearance?")),
+    ],
+)
+def test_search_finds_every_kind_of_record(client, query, first):
+    _add_campus_directory()
+    results = client.get("/api/search", params={"q": query}).json()["results"]
+    assert (results[0]["type"], results[0]["title"]) == first
+
+
+def test_search_says_where_to_go_and_skips_partial_matches(client):
+    _add_campus_directory()
+    staff = client.get("/api/search", params={"q": "aseo"}).json()["results"]
+    assert staff == [{
+        "type": "staff", "title": "PROF. MARC FRITZ Y. ASEO",
+        "detail": "IT Faculty Office · 1st Floor · IT Building",
+        "object_name": "building_it", "directory_office_id": "itb-it-faculty", "slug": None,
+    }]
+    biology = client.get("/api/search", params={"q": "biology laboratory"}).json()["results"]
+    assert [result["title"] for result in biology] == ["BIOLOGY LABORATORY"]
+
+
+def test_search_searches_ignored_words_when_nothing_else_is_typed(client):
+    results = client.get("/api/search", params={"q": "office"}).json()["results"]
+    assert "Office of the Campus Registrar" in [result["title"] for result in results]
+
+
+def test_search_lists_an_office_once(client):
+    with TestSession() as db:
+        db.add(BuildingDirectoryOffice(id="itb-registrar", building_id=1,
+                                       name="Office of the Campus Registrar"))
+        db.commit()
+    results = client.get("/api/search", params={"q": "registrar"}).json()["results"]
+    titles = [result["title"] for result in results]
+    assert titles.count("Office of the Campus Registrar") == 1
+
+
+def test_search_hides_placeholders_reports_nothing_and_keeps_queries_out_of_trends(client):
+    _add_campus_directory()
+    assert client.get("/api/search", params={"q": "ipdo coordinator"}).json()["results"][0][
+        "type"] == "directory_office"
+    assert client.get("/api/search", params={"q": "observatory"}).json() == {"results": []}
+    assert client.get("/api/search", params={"q": "a"}).status_code == 422
+    with TestSession() as db:
+        assert db.scalars(select(SearchLog)).all() == []

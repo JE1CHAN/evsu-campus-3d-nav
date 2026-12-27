@@ -3,6 +3,7 @@
  *
  *   welcome --closes--> map intro --1.5 s--> AGILA greets
  *   rail / map tap / AGILA "Show on map" --> info panel --> map highlight + pin
+ *   search bar --> info panel, Services or Events
  *   no input for 90 s --> idle reset --> welcome again
  *
  * The map module is loaded with import() so that a browser without WebGL shows the
@@ -16,6 +17,7 @@ import { createWelcome } from './welcome-intro.js';
 import { createMapLoader } from './map-loader.js';
 import { createInfoPanel } from './building-panel.js';
 import { createChat } from './chat.js';
+import { createCampusSearch } from './campus-search.js';
 import { initEventsBulletin } from './events-bulletin.js';
 import { initServicesDirectory } from './services-directory.js';
 import { sendMessage } from './chat-service.js';
@@ -205,6 +207,29 @@ servicesDirectory = initServicesDirectory({
   },
 });
 
+const search = createCampusSearch({
+  form: $('#search'), input: $('#search-input'), clearButton: $('#search-clear'),
+  results: $('#search-results'), status: $('#search-status'), list: $('#search-list'), askButton: $('#search-ask'),
+  apiBase: config.apiBase,
+  findEvents: (query) => eventsBulletin?.find(query) ?? [],
+  onOpen() {
+    clearTimeout(greetTimer);
+    if (window.innerWidth <= 800) chat.close();   // on phones the chat would cover the results
+  },
+  onPick(item) {
+    if (item.event) eventsBulletin?.open();
+    else if (item.type === 'guide') servicesDirectory?.open({ guideSlug: item.slug });
+    else if (item.slug) {
+      servicesDirectory?.open({ officeSlug: item.slug });
+      viewer?.focusBuilding(item.object_name);
+    } else panel.selectBuilding(item.object_name, item.directory_office_id);
+  },
+  onAskAgila(question) {
+    chat.open();
+    chat.send(question);
+  },
+});
+
 const welcome = createWelcome({
   root: $('#welcome'), startButton: $('#welcome-start'),
   pageParts: [$('.app'), $('#chat-toggle')],
@@ -284,6 +309,7 @@ function setWelcomePose(name) {
 
 function resetKiosk() {
   clearTimeout(greetTimer);
+  search.clear();
   panel.close();
   eventsBulletin?.close({ restoreFocus: false });
   servicesDirectory?.close();
@@ -303,13 +329,16 @@ function resetKiosk() {
 document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea');
   if (event.key === 'Escape') {
-    if (chat.isOpen()) chat.close();
+    if (search.isOpen()) search.close();
+    else if (chat.isOpen()) chat.close();
     else if (servicesDirectory?.handleEscape()) return;
     else if (eventsBulletin?.isOpen()) eventsBulletin.close({ restoreFocus: true });
     else if (panel.isOpen()) panel.close();
   } else if (event.key === '/' && !typing && !welcome.isVisible()) {
     event.preventDefault();
-    panel.open('buildings').then(() => panel.focusSearch());
+    eventsBulletin?.close({ restoreFocus: false });   // these two cover the search bar
+    servicesDirectory?.close();
+    search.focus();
   }
 });
 

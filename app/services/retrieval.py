@@ -357,6 +357,72 @@ def _load_records(db: Session) -> list[list[Record]]:
     ]
 
 
+def _rank_records(
+    kinds: list[list[Record]],
+    question: str,
+    selected: Building | None = None,
+    typing: bool = False,
+) -> list[tuple[int, Record]] | None:
+    """(words matched, record) for every match, best first. None when there is nothing to search for.
+
+    `typing` is for the search bar: the last word may be unfinished ("reg" -> "registrar"), and a
+    word AGILA ignores ("office") is searched when the visitor typed nothing else.
+    """
+    offices = kinds[1]
+    indexed = []
+    for kind_index, records in enumerate(kinds):
+        for record in records:
+            name, details = _searchable_text(record)
+            indexed.append((kind_index, record, set(_words(name)), set(_words(f"{name} {details}"))))
+    keywords = extract_keywords(question)
+    if typing and not keywords:
+        keywords = _words(question)[:6]
+    else:
+        keywords = _fix_spelling(
+            keywords,
+            names=set().union(*(name_words for _, _, name_words, _ in indexed)),
+            all_words=set().union(*(all_words for *_, all_words in indexed)),
+        )
+    if not keywords:
+        return None
+
+    def found(keyword: str, words: set[str]) -> bool:
+        return _found(keyword, words) or (
+            typing and keyword == keywords[-1] and any(word.startswith(keyword) for word in words)
+        )
+
+    asks_hours = not HOURS_WORDS.isdisjoint(_words(question))
+    scored: list[tuple[tuple, Record]] = []
+    for kind_index, record, name_words, all_words in indexed:
+        hits = sum(found(keyword, all_words) for keyword in keywords)
+        if not hits:
+            continue
+        # Words of the name nobody asked for: "Old Technology Building" has one more than
+        # "Technology Building" when the question says only "technology".
+        extra = sum(
+            not any(found(keyword, {word}) for keyword in keywords)
+            for word in name_words - STOPWORDS
+        )
+        rank = (
+            hits,
+            sum(found(keyword, name_words) for keyword in keywords),
+            asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
+            extra == 0,
+            selected is not None and _building_of(record, offices) is selected,
+            -kind_index,
+            -extra,
+        )
+        scored.append((rank, record))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [(rank[0], record) for rank, record in scored]
+
+
+def search_records(db: Session, query: str, limit: int = 8) -> list[Record]:
+    """Best matches for the search bar. Records that miss a word another record has are left out."""
+    ranked = _rank_records(_load_records(db), query, typing=True) or []
+    return [record for hits, record in ranked if hits == ranked[0][0]][:limit]
+
+
 def retrieve_context(
     db: Session, question: str, building_id: int | None = None, limit: int = 8
 ) -> RetrievedContext:
@@ -369,17 +435,8 @@ def retrieve_context(
     if selected:
         ctx.buildings.append(selected)
 
-    indexed = []
-    for kind_index, records in enumerate(kinds):
-        for record in records:
-            name, details = _searchable_text(record)
-            indexed.append((kind_index, record, set(_words(name)), set(_words(f"{name} {details}"))))
-    keywords = _fix_spelling(
-        extract_keywords(question),
-        names=set().union(*(name_words for _, _, name_words, _ in indexed)),
-        all_words=set().union(*(all_words for *_, all_words in indexed)),
-    )
-    if not keywords:
+    ranked = _rank_records(kinds, question, selected)
+    if ranked is None:
         # "Tell me about this building": nothing to search for, so the selected building is the focus.
         if selected:
             ctx.best = ctx.focus_building = selected
@@ -389,30 +446,7 @@ def retrieve_context(
             ][:limit]
         return ctx
 
-    asks_hours = not HOURS_WORDS.isdisjoint(_words(question))
-    scored: list[tuple[tuple, Record]] = []
-    for kind_index, record, name_words, all_words in indexed:
-        hits = sum(_found(keyword, all_words) for keyword in keywords)
-        if not hits:
-            continue
-        # Words of the name nobody asked for: "Old Technology Building" has one more than
-        # "Technology Building" when the question says only "technology".
-        extra = sum(
-            not any(_found(keyword, {word}) for keyword in keywords)
-            for word in name_words - STOPWORDS
-        )
-        rank = (
-            hits,
-            sum(_found(keyword, name_words) for keyword in keywords),
-            asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
-            extra == 0,
-            selected is not None and _building_of(record, offices) is selected,
-            -kind_index,
-            -extra,
-        )
-        scored.append((rank, record))
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    matches = [record for _, record in scored]
+    matches = [record for _, record in ranked]
 
     def matched(kind: type) -> list:
         return [record for record in matches if isinstance(record, kind)]

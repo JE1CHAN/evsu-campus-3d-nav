@@ -383,5 +383,23 @@ export function initEventsBulletin({
     close,
     isOpen: () => isOpen,
     refresh: () => loadEvents(),
+    /** Up to three events whose title, venue or category contains every word (for the search bar). */
+    find(query) {
+      const words = query.toLocaleLowerCase().split(/\s+/);
+      return allItems.filter((item) => {
+        const text = [item.title, item.venue_label, item.building_name, item.category]
+          .join(' ').toLocaleLowerCase();
+        return words.every((word) => text.includes(word));
+      }).slice(0, 3).map((item) => {
+        const start = parseCampusDate(item.starts_at);
+        const date = start && `${MONTH_FORMAT.format(start)} ${DAY_FORMAT.format(start)}`;
+        return {
+          type: item.category,
+          title: item.title,
+          detail: [date, item.venue_label].filter(Boolean).join(' · '),
+          event: true,
+        };
+      });
+    },
   };
 }
