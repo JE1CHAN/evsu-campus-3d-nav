@@ -29,7 +29,7 @@ from app.models.entities import (
 )
 from app.config import Settings
 from app.routers import chat as chat_router
-from app.services import events_provider
+from app.services import events_provider, rate_limit
 engine = create_engine(
     "sqlite://",
     poolclass=StaticPool,                       # one shared in-memory DB for all connections
@@ -41,6 +41,7 @@ TestSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 @pytest.fixture()
 def client(monkeypatch):
     Base.metadata.create_all(engine)
+    chat_router._questions.clear()
     monkeypatch.setattr(
         events_provider,
         "get_settings",
@@ -315,6 +316,27 @@ def test_chat_reports_gemini_unavailability_as_503(client, monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "The AI service is temporarily unavailable."
+
+
+def test_chat_limits_questions_per_address_and_recovers(client, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(rate_limit.time, "time", lambda: now[0])
+    ask = {"question": "Where is the registrar?"}
+
+    for _ in range(chat_router.MAX_QUESTIONS):
+        assert client.post("/api/chat", json=ask).status_code == 200
+    blocked = client.post("/api/chat", json=ask)
+
+    assert blocked.status_code == 429
+    assert "wait a minute" in blocked.json()["detail"]
+    with TestSession() as db:  # a refused question is not logged, so it cannot skew trending FAQs
+        assert len(db.scalars(select(SearchLog)).all()) == chat_router.MAX_QUESTIONS
+
+    other = TestClient(app, client=("10.0.0.2", 50000))
+    assert other.post("/api/chat", json=ask).status_code == 200
+
+    now[0] += chat_router.WINDOW_SECONDS
+    assert client.post("/api/chat", json=ask).status_code == 200
 
 
 def test_chat_rejects_invalid_payload(client):

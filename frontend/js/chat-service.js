@@ -21,6 +21,10 @@ export async function sendMessage(history, { buildingId = null, signal } = {}) {
     body: JSON.stringify({ question: lastUser.text, building_id: buildingId }),
     signal,
   });
+  if (response.status === 429) {
+    const { detail } = await response.json();
+    return { text: detail, sources: [], showOnMap: null };
+  }
   if (!response.ok) throw new Error(`Chat API error ${response.status}`);
 
   const data = await response.json();

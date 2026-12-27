@@ -107,6 +107,7 @@ evsu-campus-navigator/
 │   ├── services/            # Business logic, reusable and testable
 │   │   ├── retrieval.py     # R: query MySQL for relevant records
 │   │   ├── llm.py           # A+G: build prompt, call Gemini
+│   │   ├── rate_limit.py    # per-address limit for chat and admin password recovery
 │   │   └── events_provider.py # local fallback and optional SASO calendar feeds
 │   └── ml/
 │       └── trending.py      # TF-IDF + K-Means job (CLI script, run on a schedule)
@@ -197,7 +198,8 @@ Built by Matres, Torres, Opsimar, Jugar, and Ara.
 - `spline_object_name` is an extra column on `buildings` beyond the five you listed; it is what links the 3D scene to the data.
 - The retrieval is keyword-based (SQL `LIKE`). It will miss synonyms and Waray/Tagalog phrasing; upgrading to MySQL FULLTEXT or embeddings is a good stretch goal.
 - Chat retrieval also includes matching office services and service-guide steps from the campus directory.
-- Chat endpoint has no authentication. Add access controls before exposing it publicly (an open endpoint can burn your Gemini quota).
+- Chat has no login. It accepts 30 questions per minute from one network address (`MAX_QUESTIONS` in `app/routers/chat.py`), which slows abuse but is not a daily cap. Set a quota or budget limit on the Gemini key as well.
+- Behind a reverse proxy, start Uvicorn with `--forwarded-allow-ips <proxy address>`. Otherwise all visitors can appear to share the proxy's address, and so one chat limit.
 
 ## Suggested 8-week plan
 
