@@ -1,4 +1,8 @@
 :root {
+  --tabs-text-muted: var(--text-muted);
+  --tabs-text-active: #fff;
+  --tabs-track: var(--track);
+  --tabs-pill: var(--red-fill);
   --badge-slide-duration: 260ms;
   --badge-pop-duration: 300ms;
   --badge-close-duration: 180ms;
@@ -45,13 +49,6 @@
   --check-delay: 0ms;
   --check-uncheck: 150ms;
   --check-ease: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-theme="dark"] {
-  --tabs-text-muted: #d6d3d1;
-  --tabs-text-active: #fff;
-  --tabs-track: #292524;
-  --tabs-pill: #44403c;
 }
 
 .t-badge {

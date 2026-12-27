@@ -28,8 +28,6 @@
   --font-body: "Public Sans", system-ui, sans-serif;
   --text-sm: .875rem; --text-base: 1rem; --text-lg: 1.125rem;
   --radius: 12px; --radius-inset: 16px; --radius-card: 22px; --tap: 44px;
-  --red-fill: linear-gradient(170deg, #c02a3f, #a11729 55%, #8a1022);
-  --gloss: inset 0 1px 0 rgb(255 255 255 / .22);
 }
 @media (pointer: coarse) { :root { --tap: 48px; } }
 
