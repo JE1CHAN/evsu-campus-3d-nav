@@ -66,7 +66,7 @@ async function api(method, path, body) {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
-  if (response.status === 401 && path !== '/login') { showLogin(); throw new ApiError(401, 'Please sign in again.'); }
+  if (response.status === 401 && path !== '/login') { showExpired(); throw new ApiError(401, 'Please sign in again.'); }
   const d = data.detail;
   if (Array.isArray(d)) {                       // FastAPI validation error
     const first = d[0] ?? {};
@@ -128,6 +128,7 @@ const dialog = $('#dialog');
 const dialogForm = $('#dialog-form');
 let dialogDone = null;                         // resolves the open dialog's promise
 let dialogSubmit = null;
+let dialogParked = false;                      // a form waiting for the user to sign in again
 
 function openDialog() {
   dialog.classList.remove('is-closing');
@@ -182,7 +183,8 @@ function buildField(def) {
 
 /**
  * Form dialog. `fields` = defs, `submit(values)` does the API call and may throw ApiError.
- * A server error with a field name shakes that field; others go to a toast.
+ * A server error with a field name shakes that field; others show above the buttons, because the
+ * open dialog covers the toast. If the session has expired, the form comes back after sign-in.
  * Resolves true when saved, null when cancelled.
  */
 function formDialog({ title, fields, okLabel = 'Save', validate, submit, onBuilt, danger }) {
@@ -192,19 +194,24 @@ function formDialog({ title, fields, okLabel = 'Save', validate, submit, onBuilt
   for (const def of fields) { built[def.name] = buildField(def); body.append(built[def.name].wrap); }
   onBuilt?.(built);
   const ok = $('#dialog-ok'); ok.textContent = okLabel; ok.disabled = false;
+  clearFeedback($('#dialog-status'));
 
   dialogSubmit = async () => {
     const values = Object.fromEntries(Object.entries(built).map(([k, f]) => [k, f.get()]));
     const problem = validate?.(values);
     if (problem) { showFieldError(built[problem.field].wrap, problem.message); return; }
     ok.disabled = true;
+    clearFeedback($('#dialog-status'));
     try {
       await submit(values);
       closeDialog(true);
     } catch (error) {
       ok.disabled = false;
       if (error.field && built[error.field]) showFieldError(built[error.field].wrap, error.message);
-      else toast(error.message, 'error');
+      else if (!dialogParked) {
+        setFeedback($('#dialog-status'), error.message, 'error');
+        $('#dialog-status').scrollIntoView({ block: 'nearest' });
+      }
     }
   };
   openDialog();
@@ -218,6 +225,7 @@ function confirmDialog({ title, text, okLabel }) {
   $('#dialog-title').textContent = title;
   const body = $('#dialog-body'); body.replaceChildren(el('p', 'dialog__text', text));
   const ok = $('#dialog-ok'); ok.textContent = okLabel; ok.disabled = false;
+  clearFeedback($('#dialog-status'));
   dialogSubmit = () => closeDialog(true);
   openDialog();
   $('#dialog-cancel').focus();                   // the safe choice is focused first
@@ -1059,6 +1067,14 @@ function showLogin(off = false) {
   clearFeedback($('#login-status'));
   $('#login-password').focus();
 }
+function showExpired() {
+  dialogParked = dialogParked || dialog.open;
+  if (dialog.open) dialog.close();
+  showLogin();
+  if (dialogParked) {
+    setFeedback($('#login-status'), 'Your sign-in expired. Sign in again and your form will reopen.', 'info');
+  }
+}
 function showForgot() {
   clearFeedback($('#forgot-status'));
   showAuthForm('forgot');
@@ -1072,6 +1088,7 @@ function showReset(email) {
 async function showApp() {
   loginBox.hidden = true; shell.hidden = false;
   show(current);
+  if (dialogParked) { dialogParked = false; openDialog(); }
 }
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();

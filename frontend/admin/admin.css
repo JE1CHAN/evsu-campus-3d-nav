@@ -113,7 +113,7 @@ button { cursor: pointer; }
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--surface); color: var(--text-muted); font-weight: 600;
 }
-.subtab[aria-pressed="true"] { border-color: var(--secondary); color: var(--secondary-ink); font-weight: 700; }
+.subtab[aria-pressed="true"], .subtab[aria-selected="true"] { border-color: var(--secondary); color: var(--secondary-ink); font-weight: 700; }
 .subtab:hover { border-color: var(--secondary-ink); color: var(--secondary-ink); }
 
 /* ---------- rows ---------- */
@@ -186,6 +186,7 @@ button { cursor: pointer; }
 .dialog::backdrop { background: rgb(20 17 16 / .55); }
 .dialog h2 { font-size: var(--text-xl); margin-bottom: var(--s4); }
 .dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s3); margin-top: var(--s6); }
+.dialog__status { margin-top: var(--s4); }
 .dialog__text { max-width: 46ch; }
 .t-modal { transform-origin: center; transform: scale(var(--modal-scale)); opacity: 0; pointer-events: none; transition: transform var(--modal-open-dur) var(--modal-ease), opacity var(--modal-open-dur) var(--modal-ease); will-change: transform, opacity; }
 .t-modal.is-open { transform: scale(1); opacity: 1; pointer-events: auto; }
@@ -208,9 +209,13 @@ button { cursor: pointer; }
 .t-toast.is-open { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); transition: opacity var(--toast-open) var(--toast-ease), transform var(--toast-open) var(--toast-ease), filter var(--toast-open) var(--toast-ease); }
 @media (prefers-reduced-motion: reduce) { .t-toast { transition: none !important; } }
 
+@media (max-width: 700px) {
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }   /* all four tabs stay visible on a phone */
+  .tab { justify-content: center; }
+}
 @media (max-width: 520px) {
   .tab { padding: 0 var(--s3); }
-  .tab .icon { display: none; }          /* three tabs must fit without sideways scrolling on a phone */
+  .tab .icon { display: none; }
   .bar { flex-wrap: wrap; padding: var(--s3) var(--s4); }
   .bar__back-label { display: none; }
   .bar__actions { gap: var(--s1); }

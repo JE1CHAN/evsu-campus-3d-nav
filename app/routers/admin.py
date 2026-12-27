@@ -171,7 +171,7 @@ def login(
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    credential = db.get(AdminCredential, 1)
+    credential = auth.load_credential(db)
     if not settings.admin_password and credential is None:
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
     if credential is not None and not settings.admin_secret:
@@ -212,7 +212,7 @@ def forgot_password(
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    credential = db.get(AdminCredential, 1)
+    credential = auth.load_credential(db)
     if not settings.admin_password and credential is None:
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
     if credential is not None and not settings.admin_secret:
@@ -257,7 +257,7 @@ def reset_password(
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    current_credential = db.get(AdminCredential, 1)
+    current_credential = auth.load_credential(db)
     if not settings.admin_password and current_credential is None:
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
     if current_credential is not None and not settings.admin_secret:
