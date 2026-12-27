@@ -6,13 +6,16 @@ import pytest
 from app.config import Settings, get_settings
 from app.main import app
 from app.models.entities import (
+    AdminCredential,
+    AdminPasswordReset,
     Building,
     BuildingDirectoryStaff,
     CampusEvent,
     Faculty,
 )
 from app.routers import admin_auth
-from app.services import events_provider, google_calendar
+from app.routers import admin as admin_router
+from app.services import admin_recovery, events_provider, google_calendar
 from tests.test_api import TestSession, client  # noqa: F401
 
 
@@ -43,6 +46,9 @@ def test_admin_page_and_assets_are_served(client):
     assert page.status_code == 200
     assert "Campus admin" in page.text
     assert '../assets/agila_favicon.png' in page.text
+    assert 'id="show-forgot"' in page.text
+    assert 'id="forgot-form"' in page.text
+    assert 'id="reset-form"' in page.text
     assert page.text.count('href="../"') == 2
     assert '<a class="btn login__kiosk" href="../">' in page.text
     assert '<a class="btn btn--bar" href="../" aria-label="Back to kiosk">' in page.text
@@ -69,6 +75,149 @@ def test_signed_admin_tokens_reject_tampering_and_expiration():
     assert admin_auth.token_valid(settings, token, now=101)
     assert not admin_auth.token_valid(settings, token + "0", now=101)
     assert not admin_auth.token_valid(settings, token, now=100 + 8 * 3600)
+
+
+def test_email_password_reset_changes_password_and_invalidates_sessions(client, monkeypatch):
+    settings = Settings(
+        _env_file=None,
+        admin_password="correct horse battery",
+        admin_secret="test-reset-signing-secret",
+        admin_recovery_email="admin@example.edu",
+        admin_smtp_host="smtp.example.edu",
+        admin_smtp_from_email="navigator@example.edu",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    admin_auth._fails.clear()
+    admin_auth._recovery_attempts.clear()
+    with TestSession() as db:
+        db.query(AdminPasswordReset).delete()
+        db.query(AdminCredential).delete()
+        db.commit()
+
+    sent_codes = []
+    monkeypatch.setattr(
+        admin_router,
+        "send_password_reset_email",
+        lambda _settings, code: sent_codes.append(code),
+    )
+    try:
+        assert client.post(
+            "/api/admin/login", json={"password": "correct horse battery"}
+        ).status_code == 200
+        old_cookie = client.cookies.get(admin_auth.COOKIE)
+
+        wrong_email = client.post(
+            "/api/admin/forgot-password",
+            json={"email": "someone@example.edu"},
+        )
+        matching_email = client.post(
+            "/api/admin/forgot-password",
+            json={"email": "ADMIN@example.edu"},
+        )
+        assert wrong_email.status_code == matching_email.status_code == 200
+        assert wrong_email.json() == matching_email.json()
+        assert len(sent_codes) == 1
+        assert len(sent_codes[0]) == 6 and sent_codes[0].isdigit()
+
+        reset_body = {
+            "email": settings.admin_recovery_email,
+            "code": "000000" if sent_codes[0] != "000000" else "000001",
+            "new_password": "Abcdef12",
+            "confirm_password": "Abcdef12",
+        }
+        short_password_body = {
+            **reset_body,
+            "code": sent_codes[0],
+            "new_password": "Abcdef1",
+            "confirm_password": "Abcdef1",
+        }
+        assert (
+            client.post(
+                "/api/admin/reset-password", json=short_password_body
+            ).status_code
+            == 422
+        )
+        assert client.post("/api/admin/reset-password", json=reset_body).status_code == 400
+        with TestSession() as db:
+            reset = db.query(AdminPasswordReset).one()
+            assert reset.attempt_count == 1
+            assert reset.code_hash != sent_codes[0]
+
+        reset_body["code"] = sent_codes[0]
+        assert client.post("/api/admin/reset-password", json=reset_body).status_code == 200
+        assert client.post("/api/admin/reset-password", json=reset_body).status_code == 400
+
+        with TestSession() as db:
+            credential = db.get(AdminCredential, 1)
+            assert credential is not None
+            assert credential.password_hash != reset_body["new_password"]
+            assert admin_auth.verify_password_hash(
+                reset_body["new_password"], credential.password_hash
+            )
+            assert credential.auth_version == 1
+
+        client.cookies.set(admin_auth.COOKIE, old_cookie)
+        assert client.get("/api/admin/me").status_code == 401
+        assert client.post(
+            "/api/admin/login", json={"password": "correct horse battery"}
+        ).status_code == 401
+        assert client.post(
+            "/api/admin/login",
+            json={"password": reset_body["new_password"]},
+        ).status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+        admin_auth._fails.clear()
+        admin_auth._recovery_attempts.clear()
+        with TestSession() as db:
+            db.query(AdminPasswordReset).delete()
+            db.query(AdminCredential).delete()
+            db.commit()
+
+
+def test_reset_email_contains_code_and_uses_starttls(monkeypatch):
+    settings = Settings(
+        _env_file=None,
+        admin_secret="test-reset-signing-secret",
+        admin_recovery_email="admin@example.edu",
+        admin_smtp_host="smtp.example.edu",
+        admin_smtp_from_email="navigator@example.edu",
+    )
+    messages = []
+    starttls_calls = []
+
+    class FakeSMTP:
+        def __init__(self, _host, _port, timeout):
+            assert timeout == 10
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def ehlo(self):
+            return None
+
+        def starttls(self, context):
+            starttls_calls.append(context)
+
+        def send_message(self, message):
+            messages.append(message)
+            return {}
+
+    monkeypatch.setattr(admin_recovery.smtplib, "SMTP", FakeSMTP)
+    admin_recovery.send_password_reset_email(settings, "123456")
+
+    assert starttls_calls
+    assert messages[0]["To"] == settings.admin_recovery_email
+    assert "6-digit verification code is: 123456" in messages[0].get_content()
+
+    unencrypted_mail_settings = settings.model_copy(
+        update={"admin_smtp_starttls": False}
+    )
+    with pytest.raises(admin_recovery.AdminRecoveryEmailError):
+        admin_recovery.send_password_reset_email(unencrypted_mail_settings, "token")
 
 
 def test_event_crud_and_hidden_events_stay_off_public_feed(admin):

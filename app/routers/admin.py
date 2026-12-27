@@ -1,17 +1,21 @@
 """Staff API for editing events, directory rooms, buildings, and campus services."""
+import hmac
 import json
 import logging
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings, get_settings
 from app.database import get_db
 from app.models.entities import (
+    AdminCredential,
+    AdminPasswordReset,
     Building,
     BuildingDirectoryOffice,
     BuildingDirectoryRoom,
@@ -34,17 +38,26 @@ from app.schemas.admin import (
     DirectoryStaffPatch,
     EventAdminOut,
     EventIn,
+    AdminPasswordResetRequestIn,
+    AdminPasswordResetIn,
     LoginIn,
     ServiceAdminIn,
     ServiceAdminOut,
     ServiceOfficeAdminOut,
 )
 from app.services import events_provider, google_calendar
+from app.services.admin_recovery import (
+    AdminRecoveryEmailError,
+    recovery_email_configured,
+    send_password_reset_email,
+)
 from app.services.google_calendar import GoogleCalendarWriteError
 from app.routers import admin_auth as auth
 
 logger = logging.getLogger(__name__)
 _MANILA_TZ = timezone(timedelta(hours=8))
+_RESET_CODE_TTL_MINUTES = 10
+_RESET_CODE_MAX_ATTEMPTS = 5
 router = APIRouter(prefix="/admin", tags=["admin"])
 guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
 
@@ -156,25 +169,143 @@ def login(
     request: Request,
     response: Response,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> dict[str, bool]:
-    if not settings.admin_password:
+    credential = db.get(AdminCredential, 1)
+    if not settings.admin_password and credential is None:
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
+    if credential is not None and not settings.admin_secret:
+        raise problem(503, "Set ADMIN_SECRET in .env to sign admin sessions.")
     ip = request.client.host if request.client else "?"
     if auth.too_many_fails(ip):
         raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "password")
-    if not auth.password_ok(settings, body.password):
+    stored_hash = credential.password_hash if credential else None
+    if not auth.password_ok(settings, body.password, stored_hash):
         auth.record_fail(ip)
         raise problem(401, "That password is not right.", "password")
     auth.clear_fails(ip)
+    auth_version = credential.auth_version if credential else 0
     response.set_cookie(
         auth.COOKIE,
-        auth.make_token(settings),
+        auth.make_token(settings, auth_version=auth_version),
         max_age=settings.admin_session_hours * 3600,
         httponly=True,
         samesite="strict",
         secure=request.url.scheme == "https",
         path="/",
     )
+    return {"ok": True}
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    body: AdminPasswordResetRequestIn,
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    credential = db.get(AdminCredential, 1)
+    if not settings.admin_password and credential is None:
+        raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
+    if credential is not None and not settings.admin_secret:
+        raise problem(503, "Set ADMIN_SECRET in .env to sign admin sessions.")
+    if not recovery_email_configured(settings):
+        raise problem(503, "Email password recovery is not configured on the server.")
+
+    ip = request.client.host if request.client else "?"
+    if auth.too_many_recovery_requests(ip):
+        raise problem(429, "Too many reset requests. Wait 15 minutes and try again.")
+
+    configured_email = settings.admin_recovery_email.strip().casefold()
+    if hmac.compare_digest(
+        body.email.casefold().encode("utf-8"), configured_email.encode("utf-8")
+    ):
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        code_hash = auth.reset_code_hash(settings, code)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.execute(delete(AdminPasswordReset))
+        db.add(
+            AdminPasswordReset(
+                code_hash=code_hash,
+                expires_at=now + timedelta(minutes=_RESET_CODE_TTL_MINUTES),
+                attempt_count=0,
+            )
+        )
+        db.commit()
+        try:
+            send_password_reset_email(settings, code)
+        except AdminRecoveryEmailError as exc:
+            db.execute(
+                delete(AdminPasswordReset).where(
+                    AdminPasswordReset.code_hash == code_hash
+                )
+            )
+            db.commit()
+            raise problem(503, str(exc)) from exc
+
+    return {
+        "message": (
+            "If the address matches the configured admin recovery email, "
+            "password reset instructions will be sent."
+        )
+    }
+
+
+@router.post("/reset-password")
+def reset_password(
+    body: AdminPasswordResetIn,
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    current_credential = db.get(AdminCredential, 1)
+    if not settings.admin_password and current_credential is None:
+        raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
+    if current_credential is not None and not settings.admin_secret:
+        raise problem(503, "Set ADMIN_SECRET in .env to sign admin sessions.")
+
+    submitted_email = body.email.casefold().encode("utf-8")
+    configured_email = settings.admin_recovery_email.strip().casefold().encode("utf-8")
+    if not hmac.compare_digest(submitted_email, configured_email):
+        raise problem(400, "The code is incorrect or has expired. Request a new one.")
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    reset = db.scalar(
+        select(AdminPasswordReset)
+        .where(AdminPasswordReset.expires_at > now)
+        .order_by(AdminPasswordReset.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if reset is None:
+        raise problem(400, "The code is incorrect or has expired. Request a new one.")
+    if not hmac.compare_digest(
+        reset.code_hash, auth.reset_code_hash(settings, body.code)
+    ):
+        reset.attempt_count += 1
+        if reset.attempt_count >= _RESET_CODE_MAX_ATTEMPTS:
+            db.delete(reset)
+        db.commit()
+        raise problem(400, "The code is incorrect or has expired. Request a new one.")
+
+    credential = db.scalar(
+        select(AdminCredential)
+        .where(AdminCredential.id == 1)
+        .with_for_update()
+    )
+    if credential is None:
+        credential = AdminCredential(
+            id=1,
+            password_hash=auth.hash_password(body.new_password),
+            auth_version=1,
+        )
+        db.add(credential)
+    else:
+        credential.password_hash = auth.hash_password(body.new_password)
+        credential.auth_version += 1
+
+    db.delete(reset)
+    db.execute(delete(AdminPasswordReset))
+    db.commit()
     return {"ok": True}
 
 

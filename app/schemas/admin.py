@@ -15,6 +15,34 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=200)
 
 
+class AdminPasswordResetRequestIn(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        value = value.strip()
+        if (
+            value.count("@") != 1
+            or any(character.isspace() for character in value)
+            or "." not in value.rsplit("@", 1)[1]
+        ):
+            raise ValueError("Enter a valid email address.")
+        return value
+
+
+class AdminPasswordResetIn(AdminPasswordResetRequestIn):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
+
+    @model_validator(mode="after")
+    def passwords_match(self) -> "AdminPasswordResetIn":
+        if self.new_password != self.confirm_password:
+            raise ValueError("The password confirmation does not match.")
+        return self
+
+
 class BuildingPatch(BaseModel):
     name: str | None = Field(None, max_length=120)
     description: str | None = Field(None, max_length=4000)
