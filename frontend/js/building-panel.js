@@ -53,7 +53,6 @@ export function createInfoPanel({
   let buildingsCache = null;
   let inflight = null;
   let renderId = 0;                // ignores answers that arrive after a newer screen was shown
-  let filterInput = null;
 
   // --- data ------------------------------------------------------------------------------
   async function getBuildings() {
@@ -122,23 +121,7 @@ export function createInfoPanel({
       if (id !== renderId) return;
 
       if (section === 'buildings') {
-        const list = el('ul', 'list');
-        renderRows(list, all);
-        const field = el('div', 'field');
-        filterInput = el('input');
-        filterInput.type = 'search';
-        filterInput.placeholder = 'Search buildings';
-        filterInput.setAttribute('aria-label', 'Search buildings');
-        filterInput.autocomplete = 'off';
-        filterInput.addEventListener('input', () => {
-          const q = filterInput.value.trim().toLowerCase();
-          renderRows(list, all.filter((b) => b.name.toLowerCase().includes(q)));
-          if (!list.children.length) list.append(el('li', 'note', 'No building matches that.'));
-        });
-        const key = el('kbd', 'keycap', '/');
-        key.setAttribute('aria-hidden', 'true');
-        field.append(filterInput, key);
-        show(TITLES.buildings, field, list);
+        show(TITLES.buildings, renderRows(el('ul', 'list'), all));
         return;
       }
 
@@ -159,6 +142,7 @@ export function createInfoPanel({
   function showHelp(id) {
     const steps = el('div', 'help-steps');
     steps.append(
+      el('p', undefined, 'Use the search bar to find a building, room, office, person, service or event.'),
       el('p', undefined, 'Tap a building to see its details and walking route from the main gate.'),
       el('p', undefined, 'Drag to turn the map. Pinch, or use the plus and minus buttons, to zoom.'),
       el('p', undefined, 'Tap the chat button and ask AGILA where something is.'),
@@ -169,7 +153,7 @@ export function createInfoPanel({
     trendingSection.append(trendingList);
     const keyboard = el('div', 'kbd-only');
     const specs = el('dl', 'specs');
-    for (const [label, key] of [['Search buildings', '/'], ['Close chat or panel', 'Esc']]) {
+    for (const [label, key] of [['Search the campus', '/'], ['Close chat or panel', 'Esc']]) {
       const row = el('div');
       const dd = el('dd');
       dd.append(el('kbd', 'keycap', key));
@@ -272,7 +256,8 @@ export function createInfoPanel({
     show(building.name, lede, directoryContainer, actions);
   }
 
-  async function selectBuilding(objectName) {
+  /** `officeId` opens that office's staff list, for a search result that points at it. */
+  async function selectBuilding(objectName, officeId = null) {
     const id = ++renderId;
     inflight?.abort();
     inflight = new AbortController();
@@ -293,11 +278,17 @@ export function createInfoPanel({
       currentBuilding = building;
       renderBuilding(building);
       titleEl.focus({ preventScroll: true });
+      if (officeId) {
+        const office = bodyEl.querySelector(`[data-office-id="${CSS.escape(officeId)}"]`);
+        office?.querySelector('.t-acc-head').click();
+        office?.querySelector('[data-staff-more]')?.click();   // the person may be past the first few
+        office?.scrollIntoView({ block: 'nearest' });
+      }
       onBuildingSelected?.(building);
     } catch (error) {
       if (error.name === 'AbortError' || id !== renderId) return;
       console.error(error);
-      show('Something went wrong', errorNote('Couldn\'t load this building.', () => selectBuilding(objectName)));
+      show('Something went wrong', errorNote('Couldn\'t load this building.', () => selectBuilding(objectName, officeId)));
     }
   }
 
@@ -317,6 +308,5 @@ export function createInfoPanel({
     close,
     isOpen: () => isOpen,
     currentBuildingId: () => currentBuilding?.id ?? null,
-    focusSearch() { filterInput?.focus(); },
   };
 }

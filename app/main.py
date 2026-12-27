@@ -14,7 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app.config import get_settings
-from app.routers import admin, buildings, chat, events, faqs, services
+from app.routers import admin, buildings, chat, events, faqs, search, services
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -92,6 +92,7 @@ app.include_router(admin.router, prefix="/api")
 app.include_router(events.router, prefix="/api")
 app.include_router(services.router, prefix="/api")
 app.include_router(faqs.router, prefix="/api")
+app.include_router(search.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["meta"])

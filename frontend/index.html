@@ -106,6 +106,27 @@
       <span class="map-pin__icon" data-icon="map-pin" data-icon-size="64"></span>
     </div>
 
+    <!-- One search box for everything. The info panel opens underneath it. -->
+    <form class="search" id="search" role="search" autocomplete="off">
+      <div class="search__box">
+        <span data-icon="search" data-icon-size="24"></span>
+        <label class="sr-only" for="search-input">Search buildings, rooms, offices, staff, services and events</label>
+        <input id="search-input" type="text" inputmode="search" enterkeyhint="search"
+               placeholder="Search the campus" maxlength="100">
+        <kbd class="keycap" aria-hidden="true">/</kbd>
+        <button class="icon-btn" id="search-clear" type="button" aria-label="Clear search" hidden>
+          <span data-icon="x" data-icon-size="24"></span>
+        </button>
+      </div>
+      <div class="search__results" id="search-results" hidden>
+        <p class="search__status" id="search-status" role="status"></p>
+        <ul class="list" id="search-list"></ul>
+        <button class="btn btn--solid" id="search-ask" type="button" hidden>
+          <span data-icon="message-circle" data-icon-size="24"></span> Ask AGILA instead
+        </button>
+      </div>
+    </form>
+
     <div class="map-controls" role="group" aria-label="Map controls">
       <button class="map-btn" id="zoom-in" type="button" aria-label="Zoom in"><span data-icon="plus" data-icon-size="28"></span></button>
       <button class="map-btn" id="zoom-out" type="button" aria-label="Zoom out"><span data-icon="minus" data-icon-size="28"></span></button>
