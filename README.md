@@ -20,7 +20,7 @@ mysql -u root -p evsu_navigator < database/seed_real_buildings.sql
 mysql -u root -p evsu_navigator < database/migrate_faculty_profiles.sql
 # Add the IT instructor without reseeding existing campus data (safe to rerun).
 mysql -u root -p evsu_navigator < database/add_it_instructor_aseo.sql
-# Replace placeholder staff with the names on the campus website (safe to rerun; keeps admin page edits).
+# Replace placeholder staff with the names and profiles on the campus website (safe to rerun; keeps admin page edits).
 mysql -u root -p evsu_navigator < database/add_staff_names.sql
 mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
@@ -61,7 +61,7 @@ cmd /c "mysql -u root -p evsu_navigator < database\seed_real_buildings.sql"
 cmd /c "mysql -u root -p evsu_navigator < database\migrate_faculty_profiles.sql"
 # Add the IT instructor without reseeding existing campus data (safe to rerun).
 cmd /c "mysql -u root -p evsu_navigator < database\add_it_instructor_aseo.sql"
-# Replace placeholder staff with the names on the campus website (safe to rerun; keeps admin page edits).
+# Replace placeholder staff with the names and profiles on the campus website (safe to rerun; keeps admin page edits).
 cmd /c "mysql -u root -p evsu_navigator < database\add_staff_names.sql"
 # Fill missing descriptions and refresh the confirmed IT/Admin building descriptions.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_descriptions.sql"
