@@ -19,7 +19,7 @@ class CampusOfficeItem(BaseModel):
     what_it_does: str
     hours_label: str
     open_hour: int
-    close_hour: int
+    close_hour: float
     open_days: list[int]
     room_or_floor: str
     building_id: int | None = None

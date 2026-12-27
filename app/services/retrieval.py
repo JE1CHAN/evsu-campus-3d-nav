@@ -1,21 +1,27 @@
 """The "R" in RAG: find database records relevant to the student's question.
 
-This is deliberately simple keyword retrieval (SQL LIKE) so the whole flow is easy to
-understand and demo. Upgrade path once it works:
+This is deliberately simple keyword retrieval so the whole flow is easy to understand and
+demo: read the campus records, count how many of the question's words each one contains, and
+rank them. The best record decides both the mock answer and the "Show on map" building.
+Upgrade path once it works:
     1. MySQL FULLTEXT indexes + MATCH ... AGAINST   (better ranking, still just SQL)
     2. Embeddings + a vector store                   (handles synonyms / Tagalog / Waray)
 """
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, contains_eager, joinedload
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.entities import (
     Building,
+    BuildingDirectoryOffice,
     BuildingDirectoryRoom,
+    BuildingDirectoryStaff,
     CampusOffice,
     Faculty,
+    OfficeService,
     ServiceGuide,
 )
 from app.schemas.chat import ShowOnMap, SourceRef
@@ -26,21 +32,72 @@ STOPWORDS = {
     "the", "a", "an", "is", "are", "was", "of", "in", "on", "at", "to", "for", "and", "or",
     "where", "what", "when", "who", "which", "how", "can", "does", "do", "i", "me", "my",
     "find", "located", "location", "there", "this", "that", "with", "from", "please",
-    "building", "room", "rooms", "office",
-    "tell", "about", "show", "take", "go", "get", "here",
+    "building", "buildings", "room", "rooms", "office", "offices", "floor", "main",
+    "campus", "evsu", "ormoc",
+    "tell", "about", "show", "take", "go", "get", "here", "need", "want", "know", "handle", "handles",
+    "should", "would", "could", "will", "you", "your", "we", "be", "have", "has", "if", "much", "many",
+    # Titles: "Sir Aseo" and "Prof. Morpos" must match on the surname only.
+    "sir", "maam", "ma", "am", "mam", "mr", "mrs", "ms", "prof", "professor", "engr", "dr",
     "ano", "saan", "nasaan", "asa", "diin", "ngain", "ang", "ng", "sa", "ba", "po", "an", "hin",
 }
 
 
+# Words that ask about opening hours. They pick the kind of answer, not the record.
+HOURS_WORDS = {
+    "time", "hour", "hours", "open", "opens", "opening", "close", "closes", "closing", "closed",
+}
+
+# Common short forms and the word the records use.
+SHORT_FORMS = {"lab": "laboratory", "labs": "laboratory", "pay": "payment"}
+
+
+def _words(text: str) -> list[str]:
+    """Lowercase words without accents or possessives: "Director's Office" -> director, office."""
+    plain = "".join(
+        char
+        for char in unicodedata.normalize("NFKD", text.casefold())
+        if not unicodedata.combining(char)
+    )
+    return re.findall(r"[a-z0-9]+", re.sub(r"['’]s\b", "", plain))
+
+
 def extract_keywords(question: str, max_keywords: int = 6) -> list[str]:
     """'Where is the IT Building?' -> ['it']   (only letters/digits survive)."""
-    words = re.findall(r"[a-z0-9]+", question.lower())
     keywords: list[str] = []
-    for word in words:
-        if word in STOPWORDS or word in keywords:
+    for word in _words(question):
+        if word in STOPWORDS or word in HOURS_WORDS or word in keywords:
             continue
         keywords.append(word)  # short words like "it" or "cs" are kept: they're department codes
     return keywords[:max_keywords]
+
+
+def _stem(word: str) -> str:
+    """Drop a plural ending, so "scholarships" finds "scholarship" and "library" finds "libraries"."""
+    for ending, shortest in (("ies", 5), ("y", 5), ("s", 3)):
+        if word.endswith(ending) and len(word) - len(ending) >= shortest:
+            return word[: -len(ending)]
+    return word
+
+
+def _found(keyword: str, words: set[str]) -> bool:
+    """Whole words, or the start of one for longer keywords. Never the middle: "tor" is not
+    in "laboratory"."""
+    if keyword in words:
+        return True
+    keyword = SHORT_FORMS.get(keyword, keyword)
+    return len(keyword) > 3 and any(word.startswith(_stem(keyword)) for word in words)
+
+
+Record = (
+    Building
+    | CampusOffice
+    | ServiceGuide
+    | OfficeService
+    | BuildingDirectoryRoom
+    | BuildingDirectoryOffice
+    | Faculty
+    | BuildingDirectoryStaff
+)
 
 
 @dataclass
@@ -50,13 +107,14 @@ class RetrievedContext:
     buildings: list[Building] = field(default_factory=list)
     rooms: list[BuildingDirectoryRoom] = field(default_factory=list)
     faculty: list[Faculty] = field(default_factory=list)
+    directory_offices: list[BuildingDirectoryOffice] = field(default_factory=list)
+    staff: list[BuildingDirectoryStaff] = field(default_factory=list)
     offices: list[CampusOffice] = field(default_factory=list)
     guides: list[ServiceGuide] = field(default_factory=list)
-    question: str = ""
+    # The one record that answers the question best, or None.
+    best: Record | None = None
     # The one building this question is mostly about (used for "Show on map"), or None.
     focus_building: Building | None = None
-    # True when the question named that building (whole word), e.g. "Find the IT Building".
-    name_matched: bool = False
 
     def show_on_map(self) -> ShowOnMap | None:
         b = self.focus_building
@@ -70,6 +128,8 @@ class RetrievedContext:
             self.buildings
             or self.rooms
             or self.faculty
+            or self.directory_offices
+            or self.staff
             or self.offices
             or self.guides
         )
@@ -93,6 +153,19 @@ class RetrievedContext:
             lines.append(
                 f"[FACULTY] {f.name} ({f.department}) | office: {office} | "
                 f"schedule: {f.schedule or 'not listed'}"
+            )
+        for directory_office in self.directory_offices:
+            floor = f" | floor: {directory_office.floor}" if directory_office.floor else ""
+            lines.append(
+                f"[BUILDING DIRECTORY OFFICE] {directory_office.building.name} | "
+                f"{directory_office.name}{floor}"
+            )
+        for person in self.staff:
+            floor = f" | floor: {person.office.floor}" if person.office.floor else ""
+            lines.append(
+                f"[STAFF] {person.name} | rank: {person.rank or 'not listed'} | "
+                f"position: {person.position or 'not listed'} | "
+                f"office: {person.office.building.name}, {person.office.name}{floor}"
             )
         for office in self.offices:
             location = (
@@ -132,6 +205,15 @@ class RetrievedContext:
         ]
         sources += [SourceRef(type="faculty", id=f.id, label=f.name) for f in self.faculty]
         sources += [
+            SourceRef(
+                type="directory_office",
+                id=office.id,
+                label=f"{office.building.name} — {office.name}",
+            )
+            for office in self.directory_offices
+        ]
+        sources += [SourceRef(type="staff", id=p.id, label=p.name) for p in self.staff]
+        sources += [
             SourceRef(type="office", id=office.id, label=office.name)
             for office in self.offices
         ]
@@ -147,204 +229,177 @@ class RetrievedContext:
         return sources
 
 
-def _name_score(building: Building, keywords: list[str]) -> int:
-    """How many keywords are whole words of the building's name ('IT Building' + 'it' -> 1)."""
-    tokens = set(re.findall(r"[a-z0-9]+", building.name.lower()))
-    return sum(1 for kw in keywords if kw in tokens)
+def _guide_office_slugs(guide: ServiceGuide) -> list[str]:
+    return re.findall(r'"office_slug"\s*:\s*"([^"]+)"', guide.steps_json)
 
 
-def _matches_any(columns, keywords: list[str]):
-    """(col1 LIKE %kw1% OR col2 LIKE %kw1% OR col1 LIKE %kw2% ...).
-    Keywords are letters/digits only (see extract_keywords), so no LIKE wildcards can sneak in;
-    values are also bound as parameters by SQLAlchemy, so this is not injectable."""
-    return or_(*[col.ilike(f"%{kw}%") for kw in keywords for col in columns])
+def _building_of(record: Record, offices: list[CampusOffice]) -> Building | None:
+    if isinstance(record, Building):
+        return record
+    if isinstance(record, (OfficeService, BuildingDirectoryStaff)):
+        return record.office.building
+    if isinstance(record, Faculty):
+        return record.room.building if record.room else None
+    if isinstance(record, ServiceGuide):  # the first stop of the guide
+        first_stop = next(iter(_guide_office_slugs(record)), None)
+        return next((o.building for o in offices if o.slug == first_stop), None)
+    return record.building
+
+
+def _searchable_text(record: Record) -> tuple[str, str]:
+    """(name, details). A match in the name counts for more than one in the details."""
+    match record:
+        case Building():
+            return record.name, record.description or ""
+        case CampusOffice():
+            building = record.building.name if record.building else ""
+            return f"{record.name} {record.slug}", (
+                f"{record.category} {record.what_it_does} {record.room_or_floor} {building}"
+            )
+        case ServiceGuide():
+            return record.question_title, f"{record.summary} {record.steps_json}"
+        case OfficeService():
+            return record.title, (
+                f"{record.description or ''} {record.requirements_json} {record.office.name}"
+            )
+        case BuildingDirectoryRoom() | BuildingDirectoryOffice():
+            return record.name, f"{record.floor} {record.building.name}"
+        case Faculty():
+            room = f"{record.room.name} {record.room.building.name}" if record.room else ""
+            return record.name, f"{record.department} {room}"
+        case BuildingDirectoryStaff():
+            office = record.office
+            return record.name, (
+                f"{record.rank or ''} {record.position or ''} {office.name} {office.building.name}"
+            )
+
+
+def _load_records(db: Session) -> list[list[Record]]:
+    """Every searchable record, one list per kind. Between equal matches, the earlier kind wins."""
+    # shortcut: reads every record per question; move to MySQL FULLTEXT at a few thousand records.
+    offices = list(
+        db.scalars(
+            select(CampusOffice)
+            .options(joinedload(CampusOffice.building), joinedload(CampusOffice.services))
+            .order_by(CampusOffice.sort_order, CampusOffice.name)
+        ).unique()
+    )
+    return [
+        list(db.scalars(select(Building).order_by(Building.name))),
+        offices,
+        list(db.scalars(select(ServiceGuide).order_by(ServiceGuide.id))),
+        [service for office in offices for service in office.services],
+        list(
+            db.scalars(
+                select(BuildingDirectoryRoom)
+                .options(joinedload(BuildingDirectoryRoom.building))
+                .order_by(BuildingDirectoryRoom.sort_order, BuildingDirectoryRoom.name)
+            )
+        ),
+        list(
+            db.scalars(
+                select(BuildingDirectoryOffice)
+                .options(joinedload(BuildingDirectoryOffice.building))
+                .order_by(BuildingDirectoryOffice.sort_order, BuildingDirectoryOffice.name)
+            )
+        ),
+        list(
+            db.scalars(
+                select(Faculty)
+                .options(joinedload(Faculty.room).joinedload(BuildingDirectoryRoom.building))
+                .order_by(Faculty.name)
+            )
+        ),
+        list(
+            db.scalars(
+                select(BuildingDirectoryStaff)
+                .options(
+                    joinedload(BuildingDirectoryStaff.office).joinedload(
+                        BuildingDirectoryOffice.building
+                    )
+                )
+                # Seed rows such as "SASO HEAD (PLACEHOLDER)" are not real people.
+                .where(BuildingDirectoryStaff.name.not_ilike("%(placeholder)%"))
+                .order_by(BuildingDirectoryStaff.sort_order, BuildingDirectoryStaff.name)
+            )
+        ),
+    ]
 
 
 def retrieve_context(
     db: Session, question: str, building_id: int | None = None, limit: int = 8
 ) -> RetrievedContext:
-    ctx = RetrievedContext(question=question)
+    ctx = RetrievedContext()
+    kinds = _load_records(db)
+    buildings, offices, guides, _, rooms, directory_offices, _, _ = kinds
 
     # If the student clicked a building on the 3D map, always include it as context.
-    if building_id is not None:
-        selected = db.get(Building, building_id)
-        if selected:
-            ctx.buildings.append(selected)
+    selected = next((b for b in buildings if b.id == building_id), None)
+    if selected:
+        ctx.buildings.append(selected)
 
     keywords = extract_keywords(question)
     if not keywords:
         # "Tell me about this building": nothing to search for, so the selected building is the focus.
-        ctx.focus_building = ctx.buildings[0] if ctx.buildings else None
-        if building_id is not None:
-            ctx.rooms = list(
-                db.scalars(
-                    select(BuildingDirectoryRoom)
-                    .options(joinedload(BuildingDirectoryRoom.building))
-                    .where(BuildingDirectoryRoom.building_id == building_id)
-                    .order_by(
-                        BuildingDirectoryRoom.sort_order,
-                        BuildingDirectoryRoom.name,
-                    )
-                    .limit(limit)
-                )
-            )
+        if selected:
+            ctx.best = ctx.focus_building = selected
+            ctx.rooms = [r for r in rooms if r.building_id == building_id][:limit]
+            ctx.directory_offices = [
+                o for o in directory_offices if o.building_id == building_id
+            ][:limit]
         return ctx
 
-    # --- buildings ---
-    building_stmt = (
-        select(Building)
-        .where(_matches_any([Building.name, Building.description], keywords))
-        .limit(20)
-    )
-    # Best name match first, so "Where is the IT Building?" ranks the IT Building above
-    # buildings that merely mention "it" somewhere in their description.
-    keyword_buildings = sorted(db.scalars(building_stmt), key=lambda b: -_name_score(b, keywords))
-    known_ids = {b.id for b in ctx.buildings}
-    ctx.buildings += [b for b in keyword_buildings[:3] if b.id not in known_ids]
-
-    # --- room directory (the canonical campus room list) ---
-    room_stmt = (
-        select(BuildingDirectoryRoom)
-        .join(BuildingDirectoryRoom.building)
-        .options(contains_eager(BuildingDirectoryRoom.building))
-        .where(
-            _matches_any(
-                [BuildingDirectoryRoom.name, BuildingDirectoryRoom.floor, Building.name],
-                keywords,
+    asks_hours = not HOURS_WORDS.isdisjoint(_words(question))
+    scored: list[tuple[tuple, Record]] = []
+    for kind_index, records in enumerate(kinds):
+        for record in records:
+            name, details = _searchable_text(record)
+            name_words, all_words = set(_words(name)), set(_words(f"{name} {details}"))
+            hits = sum(_found(keyword, all_words) for keyword in keywords)
+            if not hits:
+                continue
+            # Words of the name nobody asked for: "Old Technology Building" has one more than
+            # "Technology Building" when the question says only "technology".
+            extra = sum(
+                not any(_found(keyword, {word}) for keyword in keywords)
+                for word in name_words - STOPWORDS
             )
-        )
-        .order_by(BuildingDirectoryRoom.sort_order, BuildingDirectoryRoom.name)
-    )
-    if building_id is not None:
-        room_stmt = room_stmt.where(
-            BuildingDirectoryRoom.building_id == building_id
-        )
-    room_matches = list(db.scalars(room_stmt))
-    ctx.rooms = sorted(
-        room_matches,
-        key=lambda room: (
-            -sum(keyword in room.name.casefold() for keyword in keywords),
-            room.sort_order,
-            room.name.casefold(),
-        ),
-    )[:limit]
-
-    # --- faculty (outer joins: a faculty member may have no room yet) ---
-    faculty_stmt = (
-        select(Faculty)
-        .outerjoin(Faculty.room)
-        .outerjoin(BuildingDirectoryRoom.building)
-        .options(
-            contains_eager(Faculty.room).contains_eager(
-                BuildingDirectoryRoom.building
+            rank = (
+                hits,
+                sum(_found(keyword, name_words) for keyword in keywords),
+                asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
+                extra == 0,
+                selected is not None and _building_of(record, offices) is selected,
+                -kind_index,
+                -extra,
             )
-        )
-        .where(_matches_any([Faculty.name, Faculty.department], keywords))
-        .limit(limit)
-    )
-    if building_id is not None:
-        faculty_stmt = faculty_stmt.where(
-            BuildingDirectoryRoom.building_id == building_id
-        )
-    ctx.faculty = list(db.scalars(faculty_stmt))
+            scored.append((rank, record))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    matches = [record for _, record in scored]
 
-    # --- offices and service guides ---
-    all_offices = db.scalars(
-        select(CampusOffice)
-        .options(joinedload(CampusOffice.building), joinedload(CampusOffice.services))
-        .order_by(CampusOffice.sort_order.asc(), CampusOffice.name.asc())
-    ).unique().all()
-    all_guides = db.scalars(select(ServiceGuide).order_by(ServiceGuide.id.asc())).all()
-    matched_guides = [
-        guide
-        for guide in all_guides
-        if any(
-            keyword in text.casefold()
-            for text in (guide.question_title, guide.summary, guide.steps_json)
-            for keyword in keywords
-        )
+    def matched(kind: type) -> list:
+        return [record for record in matches if isinstance(record, kind)]
+
+    ctx.buildings += [b for b in matched(Building)[:3] if b is not selected]
+    ctx.rooms = matched(BuildingDirectoryRoom)[:limit]
+    ctx.directory_offices = matched(BuildingDirectoryOffice)[:limit]
+    ctx.staff = matched(BuildingDirectoryStaff)[:limit]
+    ctx.faculty = matched(Faculty)[:limit]
+    ctx.guides = matched(ServiceGuide)
+
+    # An office also belongs in the context when one of its services, or a guide that visits it, matched.
+    office_ids = {office.id for office in matched(CampusOffice)}
+    office_ids |= {service.office_id for service in matched(OfficeService)}
+    guide_slugs = {slug for guide in ctx.guides for slug in _guide_office_slugs(guide)}
+    ctx.offices = [
+        office
+        for office in offices
+        if office.id in office_ids
+        or office.slug in guide_slugs
+        or (selected and office.building_id == building_id)
     ]
-    guide_office_slugs = {
-        office.slug
-        for office in all_offices
-        if any(
-            re.search(
-                rf'"office_slug"\s*:\s*"{re.escape(office.slug)}"',
-                guide.steps_json,
-            )
-            for guide in matched_guides
-        )
-    }
 
-    ctx.guides = matched_guides
-    for office in all_offices:
-        searchable = (
-            office.slug,
-            office.name,
-            office.category,
-            office.what_it_does,
-            office.hours_label,
-            office.room_or_floor,
-            office.building.name if office.building else "",
-            *(service.title for service in office.services),
-            *(service.description or "" for service in office.services),
-            *(service.requirements_json for service in office.services),
-        )
-        if (
-            office.slug in guide_office_slugs
-            or (building_id is not None and office.building_id == building_id)
-            or any(keyword in text.casefold() for text in searchable for keyword in keywords)
-        ):
-            ctx.offices.append(office)
-
-    matching_office = next(
-        (
-            office
-            for office in ctx.offices
-            if office.building
-            and any(
-                keyword in office.name.casefold() or keyword in office.slug.casefold()
-                for keyword in keywords
-            )
-        ),
-        None,
-    )
-
-    # --- which building should "Show on map" point at? ---
-    best = keyword_buildings[0] if keyword_buildings else None
-    if best and _name_score(best, keywords) > 0:
-        ctx.focus_building, ctx.name_matched = best, True
-    elif ctx.rooms:
-        ctx.focus_building = ctx.rooms[0].building
-    elif any(f.room for f in ctx.faculty):
-        ctx.focus_building = next(f.room.building for f in ctx.faculty if f.room)
-    elif matching_office:
-        ctx.focus_building = matching_office.building
-    elif ctx.guides:
-        first_step = re.search(
-            r'"office_slug"\s*:\s*"([^"]+)"',
-            ctx.guides[0].steps_json,
-        )
-        first_office = (
-            next(
-                (office for office in ctx.offices if office.slug == first_step.group(1)),
-                None,
-            )
-            if first_step
-            else None
-        )
-        ctx.focus_building = first_office.building if first_office else None
-    elif ctx.offices:
-        ctx.focus_building = next(
-            (
-                office.building
-                for office in ctx.offices
-                if office.building
-                and any(keyword in office.name.casefold() for keyword in keywords)
-            ),
-            ctx.offices[0].building,
-        )
-    elif best:
-        ctx.focus_building = best  # only a partial text match, still the closest guess
-
+    if matches:
+        ctx.best = matches[0]
+        ctx.focus_building = _building_of(ctx.best, offices)
     return ctx

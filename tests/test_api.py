@@ -3,7 +3,7 @@
 Uses an in-memory SQLite database and a fake Gemini, so no MySQL server or API key is needed.
 This is the benefit of `Depends(get_db)`: tests can swap the database out.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +46,10 @@ def client(monkeypatch):
         events_provider,
         "get_settings",
         lambda: Settings(events_source="local", saso_calendar_confirmed=False),
+    )
+    # The sample events are in December 2026, so the feed must not see today's date.
+    monkeypatch.setattr(
+        events_provider, "_now", lambda: datetime(2026, 12, 1, tzinfo=timezone.utc)
     )
     with TestSession() as db:
         it = Building(name="IT Building", spline_object_name="building_it",
@@ -429,6 +433,25 @@ def test_events_feed_returns_local_entries_and_filters_by_category(client):
     assert client.get("/api/events?category=invalid").status_code == 422
 
 
+def test_events_feed_hides_events_that_are_over(client, monkeypatch):
+    with TestSession() as db:
+        renewal = db.scalar(select(CampusEvent).where(CampusEvent.title == "Scholarship Renewal"))
+        renewal.ends_at = datetime(2026, 12, 12, 17)
+        db.commit()
+
+    def titles_at(*utc):
+        monkeypatch.setattr(
+            events_provider, "_now", lambda: datetime(*utc, tzinfo=timezone.utc)
+        )
+        return [item["title"] for item in client.get("/api/events").json()["items"]]
+
+    # Manila is UTC+8. Orientation has no end time, so it stays until its day is over.
+    assert titles_at(2026, 12, 8, 15, 59) == ["Orientation", "Scholarship Renewal"]
+    assert titles_at(2026, 12, 8, 16, 0) == ["Scholarship Renewal"]
+    assert titles_at(2026, 12, 12, 8, 59) == ["Scholarship Renewal"]
+    assert titles_at(2026, 12, 12, 9, 0) == []
+
+
 def test_google_events_are_tentative_until_saso_confirms_and_match_buildings(client, monkeypatch):
     it_building = next(
         building
@@ -588,6 +611,78 @@ def test_mock_answers_office_and_clearance_guide_questions(client):
 
     guide = client.post("/api/chat", json={"question": "How do I get a clearance?"}).json()
     assert "Complete clearance in one stop" in guide["answer"]
+
+
+def _add_campus_directory():
+    """Records that used to send visitors to the wrong building, or nowhere."""
+    with TestSession() as db:
+        it = db.scalar(select(Building))
+        old = Building(name="Old Technology Building", spline_object_name="building_old_technology",
+                       description="Workshops for technical subjects.")
+        new = Building(name="Technology Building", spline_object_name="building_technology",
+                       description="Workshops for the technology programs.")
+        business = Building(name="Business Management Building",
+                            spline_object_name="building_business_management")
+        db.add_all([
+            old, new, business,
+            BuildingDirectoryRoom(building=old, name="BIOLOGY LABORATORY", sort_order=1),
+            BuildingDirectoryRoom(building=old, name="Multimedia Room 3", sort_order=2),
+            BuildingDirectoryOffice(
+                id="bmb-ipdo", building=business, name="IPDO",
+                staff=[BuildingDirectoryStaff(name="IPDO COORDINATOR (PLACEHOLDER)")],
+            ),
+            BuildingDirectoryStaff(
+                office_id="itb-it-faculty", name="PROF. MARC FRITZ Y. ASEO", rank="Instructor I"
+            ),
+            CampusOffice(
+                slug="cashier", name="Cashier & Accounting Office", category="finance",
+                what_it_does="Processes payments.", hours_label="Mon-Fri 8:00 AM-4:30 PM",
+                open_hour=8, close_hour=16.5, room_or_floor="Ground Floor", building=it, sort_order=3,
+            ),
+        ])
+        db.commit()
+
+
+@pytest.mark.parametrize(
+    ("question", "in_answer", "building"),
+    [
+        ("Where is the Technology Building?", "found the Technology Building", "Technology Building"),
+        ("Where is the Old Technology Building?", "Old Technology", "Old Technology Building"),
+        ("How do I get my TOR?", "Transcript of Records (TOR)", "IT Building"),
+        ("What time does the cashier close?", "4:30 PM", "IT Building"),
+        ("Where is the IPDO?", "IPDO is in the Business", "Business Management Building"),
+        ("Where is Sir Aseo?", "MARC FRITZ Y. ASEO", "IT Building"),
+        ("Where are the biology labs?", "BIOLOGY LABORATORY", "Old Technology Building"),
+    ],
+)
+def test_mock_answers_with_the_right_record(client, question, in_answer, building):
+    _add_campus_directory()
+    body = client.post("/api/chat", json={"question": question}).json()
+    assert in_answer in body["answer"]
+    assert body["show_on_map"]["name"] == building
+
+
+def test_gemini_context_has_directory_offices_and_only_real_staff(client):
+    _add_campus_directory()
+    client.provider["value"] = "gemini"
+
+    body = client.post("/api/chat", json={"question": "Who is the IPDO coordinator?"}).json()
+    assert "[BUILDING DIRECTORY OFFICE] Business Management Building | IPDO" in client.captured["prompt"]
+    assert "PLACEHOLDER" not in client.captured["prompt"]
+    assert body["sources"][0] == {
+        "type": "directory_office", "id": "bmb-ipdo", "label": "Business Management Building — IPDO"
+    }
+
+    client.post("/api/chat", json={"question": "Where is Prof. Aseo?"})
+    assert "[STAFF] PROF. MARC FRITZ Y. ASEO" in client.captured["prompt"]
+
+
+def test_services_directory_reports_half_hour_closing_time(client):
+    _add_campus_directory()
+    offices = client.get("/api/services").json()["offices"]
+    assert {office["slug"]: office["close_hour"] for office in offices} == {
+        "registrar": 17, "cashier": 16.5
+    }
 
 
 def test_mock_uses_the_selected_building_for_this_building_questions(client):

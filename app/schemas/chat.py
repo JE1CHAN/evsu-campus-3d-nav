@@ -12,7 +12,7 @@ class ChatRequest(BaseModel):
         default=None,
         ge=1,
         description="Optional: the building currently selected on the 3D map. "
-        "Narrows retrieval to that building.",
+        "Breaks ties in favour of that building.",
     )
 
     @field_validator("question")
@@ -29,8 +29,9 @@ class SourceRef(BaseModel):
     """A database record that was given to Gemini as context.
     The frontend can use this to highlight the building on the 3D map."""
 
-    type: Literal["building", "room", "directory_room", "faculty", "office", "service", "guide"]
-    id: int
+    type: Literal["building", "room", "directory_room", "directory_office", "staff", "faculty",
+                  "office", "service", "guide"]
+    id: int | str  # directory offices have text ids, e.g. "bmb-ipdo"
     label: str
 
 

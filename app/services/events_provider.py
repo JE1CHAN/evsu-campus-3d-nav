@@ -361,6 +361,21 @@ def invalidate_events_cache(source: str) -> None:
         _CACHE.pop(_cache_key(source), None)
 
 
+def _is_over(item: EventItem, now: datetime) -> bool:
+    """Past its end time or, when no end is set, past the day it starts on."""
+    # shortcut: all-day calendar events end at 8 AM the next day; drop them at midnight if that matters.
+    last = item.ends_at or item.starts_at
+    if last.tzinfo is None:  # local entries are stored in Manila time
+        last = last.replace(tzinfo=_MANILA_TZ)
+    if item.ends_at is None:
+        return last.astimezone(_MANILA_TZ).date() < now.astimezone(_MANILA_TZ).date()
+    return last <= now
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 async def get_campus_events(
     db: Session, category: str | None = None
 ) -> EventsFeedResponse:
@@ -447,8 +462,13 @@ async def get_campus_events(
                         items=_load_local_events(db),
                     )
 
-    if category in ("event", "announcement"):
-        return feed.model_copy(
-            update={"items": [item for item in feed.items if item.category == category]}
-        )
-    return feed
+    now = _now()  # checked on every request, because a cached feed can outlive an event
+    return feed.model_copy(
+        update={
+            "items": [
+                item
+                for item in feed.items
+                if not _is_over(item, now) and category in (None, item.category)
+            ]
+        }
+    )

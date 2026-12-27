@@ -54,6 +54,11 @@ function profileDetailsSection(title, details) {
 }
 
 let facultyProfileDialog = null;
+
+export function closeFacultyProfile() {
+  facultyProfileDialog?.close();
+}
+
 function openFacultyProfile(member, office) {
   if (!facultyProfileDialog) {
     facultyProfileDialog = document.createElement('dialog');

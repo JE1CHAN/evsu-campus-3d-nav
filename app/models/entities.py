@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     JSON,
+    Numeric,
     String,
     Text,
     func,
@@ -83,7 +84,10 @@ class CampusOffice(Base):
     what_it_does: Mapped[str] = mapped_column(Text, nullable=False)
     hours_label: Mapped[str] = mapped_column(String(120), nullable=False)
     open_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
-    close_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=17)
+    # 16.5 = 4:30 PM
+    close_hour: Mapped[float] = mapped_column(
+        Numeric(4, 2, asdecimal=False), nullable=False, default=17
+    )
     open_days: Mapped[str] = mapped_column(String(32), nullable=False, default="1,2,3,4,5")
     room_or_floor: Mapped[str] = mapped_column(String(120), nullable=False)
     building_id: Mapped[int | None] = mapped_column(

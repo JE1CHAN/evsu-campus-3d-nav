@@ -72,6 +72,7 @@ export function initEventsBulletin({
   toast,
   onShowOnMap,
   onOpenChange,
+  refreshMs,
 }) {
   if (!panel || !list) return null;
 
@@ -201,7 +202,7 @@ export function initEventsBulletin({
     list.innerHTML = `
       <div class="bulletin-empty">
         <img src="assets/agila_idle.png" width="112" height="112" alt="" decoding="async">
-        <strong>No ${label} posted yet</strong>
+        <strong>No upcoming ${label}</strong>
         <span>Check back when SASO shares its next update.</span>
       </div>
     `;
@@ -293,22 +294,27 @@ export function initEventsBulletin({
       if (currentRequest !== requestId) return;
       if (!data || typeof data !== 'object') throw new Error('Events response was not valid JSON data');
 
-      allItems = Array.isArray(data.items) ? data.items : [];
+      const items = Array.isArray(data.items) ? data.items : [];
+      const unchanged = loadState === 'ready' && JSON.stringify(items) === JSON.stringify(allItems);
+      allItems = items;
       loadState = 'ready';
       hasLoadedOnce = true;
-      updateBadge(allItems.length);
-      renderList();
+      if (!unchanged) {   // a background refresh must not redraw what someone is reading
+        updateBadge(allItems.length);
+        renderList();
+      }
 
       if (data.calendar_status === 'fallback' && !silent) {
         showToast('Showing the saved campus schedule');
       }
     } catch (error) {
       if (error.name === 'AbortError' || currentRequest !== requestId) return;
+      console.error('Could not load campus events:', error);
+      if (silent && hasLoadedOnce) return;   // a missed background refresh keeps the current list
       if (!hasLoadedOnce) allItems = [];
       loadState = 'error';
       renderList();
       if (!silent) showToast('Could not load the bulletin. Try again.');
-      console.error('Could not load campus events:', error);
     } finally {
       if (currentRequest === requestId) {
         refreshButton?.removeAttribute('aria-busy');
@@ -370,6 +376,7 @@ export function initEventsBulletin({
 
   requestAnimationFrame(() => movePill(activeTab(), false));
   loadEvents({ silent: true });
+  setInterval(() => loadEvents({ silent: true }), refreshMs);
 
   return {
     open: () => setOpen(true),

@@ -5,6 +5,7 @@
 --
 -- Building links resolve by building name, not numeric ID. Offices without
 -- a confidently matching building remain unmapped (building_id = NULL).
+-- Existing databases: run migrate_office_half_hours.sql first (4:30 PM is 16.5).
 -- Safe to rerun: replaces the seeded office slugs and the clearance guide.
 -- Run after schema.sql and after seeding buildings:
 --   mysql -u root -p evsu_navigator < database/seed_services.sql
@@ -70,7 +71,7 @@ FROM (
     'Processes tuition/fee assessments, miscellaneous payments, official receipts, and financial account clearance.',
     'Mon–Fri · 8:00 AM – 4:30 PM',
     8,
-    16,
+    16.5,
     '1,2,3,4,5',
     'Ground Floor, Cashier Windows',
     3,
