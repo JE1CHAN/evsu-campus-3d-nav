@@ -32,10 +32,11 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 4);
  * @param {object} options
  * @param {HTMLCanvasElement} options.canvas
  * @param {HTMLElement} options.pin                  the gold pin element (moved with CSS variables)
+ * @param {HTMLElement} options.startMarker          the dot where the walking route begins (moved the same way)
  * @param {(objectName: string) => void} options.onBuildingClick
  * @param {(route: {objectName: string, available: boolean} | null) => void} options.onRouteChange
  */
-export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange }) {
+export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onRouteChange }) {
   // --- scene basics ------------------------------------------------------------------
   const scene = new THREE.Scene();                       // no background: the canvas is transparent
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
@@ -104,7 +105,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
 
     if (controls.update() || changed || needsRender) {
       renderer.render(scene, camera);
-      updatePin();
+      placeMarker(pin, pinAnchor);
+      placeMarker(startMarker, routeStart);
       needsRender = false;
     }
   });
@@ -221,6 +223,7 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
       });
       routeGroup = null;
     }
+    routeStart = null;
     onRouteChange?.(null);
     needsRender = true;
   }
@@ -243,7 +246,7 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
     routeGroup = new THREE.Group();
 
     const glow = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, segments, radius * 0.003, 8, false),
+      new THREE.TubeGeometry(curve, segments, radius * 0.0016, 8, false),
       new THREE.MeshBasicMaterial({ color: 0xf5c400, transparent: true, opacity: 0.24, depthWrite: false }),
     );
     const trail = new THREE.Mesh(
@@ -253,14 +256,8 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
     glow.renderOrder = trail.renderOrder = 3;
     routeGroup.add(glow, trail);
 
-    const start = new THREE.Mesh(
-      new THREE.SphereGeometry(radius * 0.009, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffe15a, depthWrite: false }),
-    );
-    start.position.copy(points[0]);
-    start.renderOrder = 4;
-    routeGroup.add(start);
     scene.add(routeGroup);
+    routeStart = points[0];
     onRouteChange?.({ objectName: root.name, available: true });
     needsRender = true;
     return points;
@@ -280,18 +277,19 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
     return bounds;
   }
 
-  // --- pin -----------------------------------------------------------------------------
+  // --- pin and route start marker -----------------------------------------------------------------------------
   let pinAnchor = null;
+  let routeStart = null;
   const pinVector = new THREE.Vector3();
 
-  function updatePin() {
-    if (!pinAnchor) { pin.dataset.visible = 'false'; return; }
-    pinVector.copy(pinAnchor).project(camera);
+  function placeMarker(element, anchor) {
+    if (!anchor) { element.dataset.visible = 'false'; return; }
+    pinVector.copy(anchor).project(camera);
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    pin.style.setProperty('--x', `${(pinVector.x * 0.5 + 0.5) * w}px`);
-    pin.style.setProperty('--y', `${(-pinVector.y * 0.5 + 0.5) * h}px`);
-    pin.dataset.visible = String(pinVector.z < 1);       // false when the point is behind the camera
+    element.style.setProperty('--x', `${(pinVector.x * 0.5 + 0.5) * w}px`);
+    element.style.setProperty('--y', `${(-pinVector.y * 0.5 + 0.5) * h}px`);
+    element.dataset.visible = String(pinVector.z < 1);       // false when the point is behind the camera
   }
 
   // --- clicking (a tap, not an orbit-drag) ---------------------------------------------
@@ -428,34 +426,31 @@ export function createMapCanvas({ canvas, pin, onBuildingClick, onRouteChange })
       if (routePoints) {
         const routeBounds = new THREE.Box3().setFromPoints(routePoints);
         const routeCenter = routeBounds.getCenter(new THREE.Vector3());
-        const viewHeight = Math.max(1, canvas.clientHeight - inset.bottom);
-        const viewWidth = Math.max(1, canvas.clientWidth - inset.left);
-        const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const aspect = viewWidth / viewHeight;
+        const viewHeight = Math.max(1, canvas.clientHeight - inset.toBottom);
+        const viewWidth = Math.max(1, canvas.clientWidth - inset.toLeft);
+        // Slope from the view centre to 80% of the way to the edge of the uncovered part of the map.
+        const slope = 0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight;
         const viewDirection = defaultPose.position.clone().sub(defaultPose.target).normalize();
-        if (aspect < 0.85) {
-          const routeDirection = routePoints[routePoints.length - 1].clone().sub(routePoints[0]);
-          routeDirection.y = 0;
-          routeDirection.normalize();
-          const horizontal = Math.hypot(viewDirection.x, viewDirection.z);
+        const routeDirection = routePoints[routePoints.length - 1].clone().sub(routePoints[0]).setY(0).normalize();
+        const horizontal = Math.hypot(viewDirection.x, viewDirection.z);
+        const ahead = -(viewDirection.x * routeDirection.x + viewDirection.z * routeDirection.z) / horizontal;
+        // Look along the route on narrow screens, and wherever it runs sideways across the front view.
+        if (canvas.clientWidth / canvas.clientHeight < 0.85 || ahead < 0.8) {
           viewDirection.set(-routeDirection.x * horizontal, viewDirection.y, -routeDirection.z * horizontal).normalize();
         }
 
         const forward = viewDirection.clone().negate();
         const screenRight = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
         const screenUp = new THREE.Vector3().crossVectors(screenRight, forward).normalize();
-        let screenWidth = 0;
-        let screenHeight = 0;
+        let distance = radius * 0.15;
         for (const point of routePoints) {
           const relative = point.clone().sub(routeCenter);
-          screenWidth = Math.max(screenWidth, Math.abs(relative.dot(screenRight)) * 2);
-          screenHeight = Math.max(screenHeight, Math.abs(relative.dot(screenUp)) * 2);
+          distance = Math.max(
+            distance,
+            Math.abs(relative.dot(screenRight)) / (slope * viewWidth) - relative.dot(forward),
+            Math.abs(relative.dot(screenUp)) / (slope * viewHeight) - relative.dot(forward),
+          );
         }
-        const distance = Math.max(
-          screenWidth / (2 * halfFov * aspect),
-          screenHeight / (2 * halfFov),
-          radius * 0.15,
-        ) * 1.3;
         const offset = viewDirection.multiplyScalar(distance);
         buildingViewOffset.copy(offset);
         buildingFocused = true;

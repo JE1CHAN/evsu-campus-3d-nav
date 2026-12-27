@@ -525,6 +525,21 @@ html[data-pointer] .map-canvas:focus-visible { outline: none; }   /* the ring fr
   stroke-width: 1.75;
   filter: drop-shadow(0 0 0 transparent);
 }
+/* Where the walking route begins: the same dot as the route label, centred on the point. */
+.map-start {
+  position: absolute;
+  left: 0; top: 0;
+  z-index: 3;
+  width: 24px; height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 4px solid var(--on-accent);
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+  visibility: hidden;
+  transform: translate3d(var(--x, 0px), var(--y, 0px), 0);
+}
+.map-start[data-visible="true"] { visibility: visible; }
 
 /* ---- Loader (inside the map area, rail stays usable) ---- */
 .map-loader {
