@@ -161,6 +161,7 @@ evsu-campus-navigator/
 |---|---|---|
 | POST | `/api/chat` | RAG chatbot. Body: `{"question": "...", "building_id": 1}` (`building_id` optional) |
 | GET | `/api/buildings` | List buildings |
+| GET | `/api/buildings/offices` | Every office inside the buildings, with its floor and building |
 | GET | `/api/buildings/by-object/{object_name}` | Building + rooms, faculty, and building-panel directory data, looked up by 3D object name |
 | GET | `/api/buildings/{id}` | Same, by database id |
 | GET | `/api/events?category=event` | Bulletin feed; optional `event` or `announcement` filter |

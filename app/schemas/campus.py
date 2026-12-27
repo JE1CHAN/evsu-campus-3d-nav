@@ -54,6 +54,15 @@ class BuildingDirectoryOfficeOut(BaseModel):
     staff: list[BuildingDirectoryStaffOut] = []
 
 
+class OfficeListItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    floor: str
+    building: BuildingSummary
+
+
 class BuildingDetail(BuildingSummary):
     description: str | None = None
     directory_rooms: list[BuildingDirectoryRoomOut] = []
