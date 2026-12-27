@@ -1,10 +1,10 @@
-/* Admin page: floating frame, white pill groups and soft cards. The kiosk's red leads, its gold is
+/* Admin page: full width, white pill groups and soft cards. The kiosk's red leads, its gold is
    the accent. Public Sans only: this is a desk tool. Icon buttons grow to 48px on touch screens. */
 *, *::before, *::after { box-sizing: border-box; }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #e6e4e1; --frame: #f6f5f4; --surface: #ffffff; --inset: #f6f5f4; --line: #e5e2de;
+  --bg: #f6f5f4; --surface: #ffffff; --inset: #f6f5f4; --line: #e5e2de;
   --text: #1c1917; --text-muted: #5f5a55; --heading: #1c1917;
   --red-ink: #a11729; --soft: #f1efec; --soft-hover: #e7e4e0;
   --gold-edge: #a57f00; --track: #e9e6e2;
@@ -15,7 +15,7 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #09090a; --frame: #131315; --surface: #1d1d20; --inset: #27272b; --line: #36363b;
+  --bg: #131315; --surface: #1d1d20; --inset: #27272b; --line: #36363b;
   --text: #f5f3f0; --text-muted: #b0aba5; --heading: #ffffff;
   --red-ink: #ff8795; --soft: #2d2d32; --soft-hover: #3a3a40;
   --gold-edge: #f5c400; --track: #333338;
@@ -100,8 +100,7 @@ button { cursor: pointer; }
 /* ---------- shell ---------- */
 .shell {
   display: grid; grid-template: "top top" auto "rail view" 1fr / 72px minmax(0, 1fr); gap: var(--s6) var(--s4);
-  width: min(100% - 40px, 1480px); min-height: calc(100dvh - 40px); margin: 20px auto; padding: 20px;
-  border-radius: 32px; background: var(--frame);
+  min-height: 100dvh; padding: 20px;
 }
 .top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .brand, .tabs, .clock, .rail__group { background: var(--surface); border-radius: 999px; box-shadow: var(--shadow); }
@@ -328,7 +327,7 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
   .overview__wide, .overview > .error-box { grid-column: 1 / -1; }
 }
 @media (max-width: 1119px) {                      /* the rail joins the brand, the tabs get their own row */
-  .shell { grid-template: "brand rail" auto "tabs tabs" auto "view view" 1fr / 1fr auto; gap: var(--s3); width: 100%; min-height: 100dvh; margin: 0; padding: var(--s4); border-radius: 0; }
+  .shell { grid-template: "brand rail" auto "tabs tabs" auto "view view" 1fr / 1fr auto; gap: var(--s3); padding: var(--s4); }
   .top { display: contents; }
   .brand { grid-area: brand; justify-self: start; }
   .tabs { grid-area: tabs; }
