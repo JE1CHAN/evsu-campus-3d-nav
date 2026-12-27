@@ -1,7 +1,8 @@
 /**
  * Admin page. Talks only to /api/admin/* (cookie login, same origin).
  * Staff can: add / edit / hide / delete events; add / edit / delete rooms and MOVE a room or office
- * to another building; rename a building and edit its description.
+ * to another building; rename a building and edit its description; add / edit / delete services;
+ * edit office hours and locations; edit the clearance guide.
  * All text from the server goes in with textContent, never as HTML.
  */
 import { icon, hydrateIcons } from '../js/icons.js';
@@ -153,6 +154,20 @@ function buildField(def) {
     const wrap = el('div', 'field'); wrap.append(label);
     return { wrap, input, get: () => input.checked };
   }
+  if (def.type === 'checkgroup') {
+    const wrap = el('fieldset', 't-input-wrap field');
+    const box = el('div', 't-input control check-group');
+    for (const o of def.options) {
+      const label = el('label', 'check');
+      const input = el('input'); input.type = 'checkbox'; input.value = String(o.value);
+      input.checked = def.value.includes(o.value);
+      label.append(input, document.createTextNode(o.label)); box.append(label);
+    }
+    const err = el('p', 't-error-msg field__error'); err.setAttribute('role', 'alert');
+    wrap.append(el('legend', undefined, def.label), box, err);
+    wrap.addEventListener('change', () => clearFieldError(wrap));
+    return { wrap, get: () => [...box.querySelectorAll(':checked')].map((i) => Number(i.value)) };
+  }
   const wrap = el('div', 't-input-wrap field');
   const id = `f-${def.name}`;
   const label = el('label', undefined, def.label); label.htmlFor = id;
@@ -280,6 +295,7 @@ const view = $('#view');
 let current = 'events';
 let buildingsCache = [];
 let serviceOfficeId = null;
+let serviceSection = 'offices';
 
 async function loadBuildings() { buildingsCache = await api('GET', '/buildings'); return buildingsCache; }
 const buildingOptions = (blank) => [...(blank ? [{ value: '', label: blank }] : []), ...buildingsCache.map((b) => ({ value: b.id, label: b.name }))];
@@ -894,12 +910,26 @@ async function editBuilding(b) {
 }
 
 // ---- Services & requirements ----
+function serviceSectionTabs() {
+  const tabs = el('div', 'subtabs');
+  for (const [section, label] of [['offices', 'Offices & services'], ['guide', 'Clearance guide']]) {
+    const tab = el('button', 'subtab', label);
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', String(serviceSection === section));
+    tab.addEventListener('click', () => { serviceSection = section; show('services'); });
+    tabs.append(tab);
+  }
+  return tabs;
+}
+
 async function viewServices() {
+  if (serviceSection === 'guide') { await viewGuides(); return; }
   const offices = await api('GET', '/services');
   if (!offices.length) {
     serviceOfficeId = null;
     mount(
       titleBar('Services & requirements'),
+      serviceSectionTabs(),
       el('p', 'muted', 'Edit the service information for each office. Enter each requirement on its own line.'),
       emptyState('No offices are available to manage yet.'),
     );
@@ -913,7 +943,8 @@ async function viewServices() {
 function renderServices(offices, office) {
   const nodes = [
     titleBar('Services & requirements'),
-    el('p', 'muted', 'Edit the service information for each office. Enter each requirement on its own line.'),
+    serviceSectionTabs(),
+    el('p', 'muted', 'Edit the hours, location and services of each office. Changes show on the kiosk and in AGILA’s answers.'),
     serviceOfficeTabs(offices, office),
   ];
   const section = el('section', 'service-office');
@@ -925,8 +956,19 @@ function renderServices(offices, office) {
   head.append(el('h3', undefined, office.name));
   const add = withIcon('plus', 'Add service', 'btn btn--solid');
   add.addEventListener('click', () => editService(office));
-  head.append(add);
+  const editHours = withIcon('clock-3', 'Edit hours & location');
+  editHours.setAttribute('aria-label', `Edit hours and location of ${office.name}`);
+  editHours.addEventListener('click', () => editOfficeHours(office));
+  const buttons = el('div', 'toolbar__side');
+  buttons.append(editHours, add);
+  head.append(buttons);
   section.append(head);
+  const officeMeta = el('div', 'row__meta service-office__meta');
+  officeMeta.append(
+    metaItem('clock-3', office.hours_label),
+    metaItem('map-pin', [office.building_name, office.room_or_floor].filter(Boolean).join(', ')),
+  );
+  section.append(officeMeta);
   if (office.services.length) {
     section.append(rowsOf(office.services, (service) => serviceRow(office, service)));
   } else {
@@ -990,7 +1032,23 @@ function serviceRow(office, service) {
   const edit = withIcon('pencil', 'Edit');
   edit.setAttribute('aria-label', `Edit ${service.title}`);
   edit.addEventListener('click', () => editService(office, service));
-  actions.append(edit);
+  const del = withIcon('trash-2', 'Delete');
+  del.setAttribute('aria-label', `Delete ${service.title}`);
+  del.addEventListener('click', async () => {
+    if (!await confirmDialog({
+      title: 'Delete this service?',
+      text: `"${service.title}" and its requirements will be removed from ${office.name} on the kiosk. This cannot be undone.`,
+      okLabel: 'Delete service',
+    })) return;
+    try {
+      await api('DELETE', `/services/${service.id}`);
+      toast('Service deleted.');
+      show('services');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  });
+  actions.append(edit, del);
   li.append(info, actions);
   return li;
 }
@@ -1023,6 +1081,159 @@ async function editService(office, service) {
     },
   });
   if (saved) { toast(service ? 'Service saved.' : 'Service added.'); show('services'); }
+}
+
+// ---- Office hours & location ----
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({ value: i + 1, label }));
+function clock(hour) {
+  const minutes = Math.round((hour % 1) * 60);
+  const whole = Math.floor(hour) % 24;
+  return `${whole % 12 || 12}:${String(minutes).padStart(2, '0')} ${whole < 12 ? 'AM' : 'PM'}`;
+}
+const hourOptions = (hours) => hours.map((hour) => ({ value: hour, label: clock(hour) }));
+
+async function editOfficeHours(office) {
+  const halfHours = Array.from({ length: 48 }, (_, i) => (i + 1) / 2);
+  const closing = [...new Set([...halfHours, office.close_hour])].sort((a, b) => a - b);
+  const saved = await formDialog({
+    title: `Hours and location of ${office.name}`,
+    okLabel: 'Save changes',
+    fields: [
+      { name: 'open_days', label: 'Open days', type: 'checkgroup', options: DAYS, value: office.open_days },
+      { name: 'open_hour', label: 'Opens', type: 'select', options: hourOptions(Array.from({ length: 24 }, (_, i) => i)), value: office.open_hour, hint: 'Opening times are whole hours.' },
+      { name: 'close_hour', label: 'Closes', type: 'select', options: hourOptions(closing), value: office.close_hour },
+      { name: 'hours_note', label: 'Note about the hours (optional)', maxlength: 60, value: office.hours_note, hint: `Shown after the hours, such as "No noon break". The kiosk shows now: ${office.hours_label}`, autocomplete: 'off' },
+      { name: 'building_id', label: 'Building (optional)', type: 'select', options: buildingOptions('No building selected'), value: office.building_id ?? '', hint: 'The kiosk uses this to show the office on the map.' },
+      { name: 'room_or_floor', label: 'Room, floor or window', maxlength: 120, value: office.room_or_floor, autocomplete: 'off' },
+    ],
+    validate: (values) => {
+      if (!values.open_days.length) return { field: 'open_days', message: 'Choose at least one day.' };
+      if (Number(values.close_hour) <= Number(values.open_hour)) return { field: 'close_hour', message: 'The closing time must be after the opening time.' };
+      if (!values.room_or_floor.trim()) return { field: 'room_or_floor', message: 'Enter a room, floor or window.' };
+    },
+    submit: (values) => api('PUT', `/services/offices/${office.id}`, {
+      ...values,
+      open_hour: Number(values.open_hour),
+      close_hour: Number(values.close_hour),
+      hours_note: values.hours_note || null,
+      building_id: values.building_id ? Number(values.building_id) : null,
+    }),
+  });
+  if (saved) { toast('Hours and location saved.'); show('services'); }
+}
+
+// ---- Clearance guide ----
+async function viewGuides() {
+  const [guides, offices] = await Promise.all([api('GET', '/services/guides'), api('GET', '/services')]);
+  const nodes = [titleBar('Services & requirements'), serviceSectionTabs()];
+  if (!guides.length) nodes.push(emptyState('No guide is available to edit yet.'));
+  for (const guide of guides) {
+    const section = el('section', 'service-office');
+    const head = el('div', 'service-office__head');
+    const edit = withIcon('pencil', 'Edit title & summary');
+    edit.addEventListener('click', () => editGuide(guide));
+    const add = withIcon('plus', 'Add step', 'btn btn--solid');
+    add.addEventListener('click', () => editGuideStep(guide, offices));
+    const buttons = el('div', 'toolbar__side');
+    buttons.append(edit, add);
+    head.append(el('h3', undefined, guide.question_title), buttons);
+    section.append(
+      head,
+      el('p', undefined, guide.summary),
+      el('p', 'muted service-office__meta', 'If you add or remove a step, check that the summary still gives the right number of stops.'),
+      rowsOf(guide.steps.map((step, index) => ({ step, index })), (item) => guideStepRow(guide, offices, item)),
+    );
+    nodes.push(section);
+  }
+  mount(...nodes);
+}
+
+const saveGuide = (guide, changes) => api('PUT', `/services/guides/${guide.id}`, {
+  question_title: guide.question_title, summary: guide.summary, steps: guide.steps, ...changes,
+});
+
+function guideStepRow(guide, offices, { step, index }) {
+  const li = el('li', 'row');
+  const info = el('div');
+  info.append(el('p', 'row__title', `${index + 1}. ${step.title}`));
+  const meta = el('div', 'row__meta');
+  meta.append(metaItem('building-2', offices.find((o) => o.slug === step.office_slug)?.name ?? step.office_slug));
+  info.append(meta, el('p', 'service-admin__description', step.action));
+  if (step.bring.length) {
+    const bring = el('ul', 'service-admin__requirements');
+    step.bring.forEach((item) => bring.append(el('li', undefined, item)));
+    info.append(bring);
+  }
+  const actions = el('div', 'row__actions');
+  const edit = withIcon('pencil', 'Edit');
+  edit.setAttribute('aria-label', `Edit step ${index + 1}, ${step.title}`);
+  edit.addEventListener('click', () => editGuideStep(guide, offices, index));
+  actions.append(edit);
+  if (guide.steps.length > 1) {                  // a guide needs at least one step
+    const del = withIcon('trash-2', 'Delete');
+    del.setAttribute('aria-label', `Delete step ${index + 1}, ${step.title}`);
+    del.addEventListener('click', async () => {
+      if (!await confirmDialog({
+        title: 'Delete this step?',
+        text: `Step ${index + 1}, "${step.title}", will be removed from the guide and the later steps move up. This cannot be undone.`,
+        okLabel: 'Delete step',
+      })) return;
+      try {
+        await saveGuide(guide, { steps: guide.steps.filter((_, i) => i !== index) });
+        toast('Step deleted.');
+        show('services');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    });
+    actions.append(del);
+  }
+  li.append(info, actions);
+  return li;
+}
+
+async function editGuide(guide) {
+  const saved = await formDialog({
+    title: 'Edit guide title and summary',
+    okLabel: 'Save changes',
+    fields: [
+      { name: 'question_title', label: 'Title', maxlength: 200, value: guide.question_title, autocomplete: 'off' },
+      { name: 'summary', label: 'Summary', type: 'textarea', maxlength: 1000, value: guide.summary },
+    ],
+    validate: (values) => {
+      if (!values.question_title.trim()) return { field: 'question_title', message: 'Enter a title.' };
+      if (!values.summary.trim()) return { field: 'summary', message: 'Enter a summary.' };
+    },
+    submit: (values) => saveGuide(guide, values),
+  });
+  if (saved) { toast('Guide saved.'); show('services'); }
+}
+
+async function editGuideStep(guide, offices, index) {
+  const step = guide.steps[index];
+  const others = guide.steps.filter((_, i) => i !== index);
+  const saved = await formDialog({
+    title: step ? `Edit step ${index + 1}` : 'Add step',
+    okLabel: step ? 'Save changes' : 'Add step',
+    fields: [
+      { name: 'position', label: 'Position in the guide', type: 'select', options: Array.from({ length: others.length + 1 }, (_, i) => ({ value: i, label: `Step ${i + 1}` })), value: step ? index : others.length },
+      { name: 'office_slug', label: 'Office', type: 'select', options: [...(step ? [] : [{ value: '', label: 'Choose an office' }]), ...offices.map((o) => ({ value: o.slug, label: o.name }))], value: step?.office_slug ?? '' },
+      { name: 'title', label: 'Title', maxlength: 160, value: step?.title, autocomplete: 'off' },
+      { name: 'action', label: 'What to do', type: 'textarea', maxlength: 600, value: step?.action },
+      { name: 'bring', label: 'What to bring (optional)', type: 'textarea', maxlength: 3000, value: step?.bring.join('\n'), hint: 'Put each item on a separate line.' },
+    ],
+    validate: (values) => {
+      if (!values.office_slug) return { field: 'office_slug', message: 'Choose an office.' };
+      if (!values.title.trim()) return { field: 'title', message: 'Enter a title.' };
+      if (!values.action.trim()) return { field: 'action', message: 'Enter what to do at this step.' };
+    },
+    submit: ({ position, bring, ...values }) => {
+      const steps = [...others];
+      steps.splice(Number(position), 0, { ...values, bring: bring.split(/\r?\n/).map((item) => item.trim()).filter(Boolean) });
+      return saveGuide(guide, { steps });
+    },
+  });
+  if (saved) { toast(step ? 'Step saved.' : 'Step added.'); show('services'); }
 }
 
 // --- tabs (arrow keys move between tabs) -----------------------------------------------------

@@ -2,6 +2,7 @@
 from datetime import datetime
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.exc import ProgrammingError
 
 from app.config import Settings, get_settings
@@ -13,6 +14,7 @@ from app.models.entities import (
     BuildingDirectoryStaff,
     CampusEvent,
     Faculty,
+    ServiceGuide,
 )
 from app.routers import admin_auth
 from app.routers import admin as admin_router
@@ -593,6 +595,81 @@ def test_kiosk_directory_admin_updates_canonical_rooms_and_offices(admin):
     detail = admin.get("/api/buildings/by-object/building_it").json()
     assert "Learning Commons" not in [room["name"] for room in detail["directory_rooms"]]
     assert "Registrar Annex" not in [office["name"] for office in detail["directory_offices"]]
+
+
+def test_service_can_be_deleted(admin):
+    office = admin.get("/api/admin/services").json()[0]
+    service_id = office["services"][0]["id"]
+    assert admin.delete(f"/api/admin/services/{service_id}").status_code == 204
+    assert admin.delete(f"/api/admin/services/{service_id}").status_code == 404
+    public = admin.get("/api/services").json()["offices"][0]["services"]
+    assert service_id not in [service["id"] for service in public]
+
+
+def test_office_hours_and_location_edit_updates_the_kiosk(admin):
+    office = admin.get("/api/admin/services").json()[0]
+    body = {
+        "building_id": None,
+        "room_or_floor": " Window 2 ",
+        "open_hour": 9,
+        "close_hour": 16.5,
+        "open_days": [6, 1, 2, 3],
+        "hours_note": "No noon break",
+    }
+    url = f"/api/admin/services/offices/{office['id']}"
+    saved = admin.put(url, json=body)
+    assert saved.status_code == 200
+    assert saved.json()["hours_note"] == "No noon break"
+
+    public = admin.get("/api/services").json()["offices"][0]
+    assert public["hours_label"] == "Mon–Wed, Sat · 9:00 AM – 4:30 PM (No noon break)"
+    assert (public["open_hour"], public["close_hour"]) == (9, 16.5)
+    assert public["open_days"] == [1, 2, 3, 6]
+    assert public["room_or_floor"] == "Window 2"
+    assert public["building_id"] is None
+
+    for bad in (
+        {"close_hour": 9},
+        {"close_hour": 16.4},
+        {"open_days": []},
+        {"open_days": [8]},
+        {"room_or_floor": " "},
+        {"hours_note": "(x)"},
+        {"building_id": 999},
+    ):
+        assert admin.put(url, json=body | bad).status_code == 422, bad
+
+
+@pytest.mark.parametrize(
+    ("hour", "text"),
+    [(0, "12:00 AM"), (8, "8:00 AM"), (12, "12:00 PM"), (16.5, "4:30 PM"), (24, "12:00 AM")],
+)
+def test_clock_text(hour, text):
+    assert admin_router._clock(hour) == text
+
+
+def test_guide_edit_renumbers_steps_and_rejects_unknown_offices(admin):
+    with TestSession() as db:
+        db.scalar(select(ServiceGuide)).steps_json = "[]"
+        db.commit()
+    guide = admin.get("/api/admin/services/guides").json()[0]
+    url = f"/api/admin/services/guides/{guide['id']}"
+    step = {"office_slug": "registrar", "title": "Señor desk", "action": "Go", "bring": [" ID ", ""]}
+    body = {"question_title": "Clearance?", "summary": "Two stops.", "steps": [step, step]}
+    assert admin.put(url, json=body).status_code == 200
+
+    public = admin.get("/api/services").json()["guides"][0]
+    assert public["question_title"] == "Clearance?"
+    assert [item["step"] for item in public["steps"]] == [1, 2]
+    assert public["steps"][0]["bring"] == ["ID"]
+    with TestSession() as db:
+        assert "Señor" in db.scalar(select(ServiceGuide)).steps_json
+
+    unknown = admin.put(url, json=body | {"steps": [step | {"office_slug": "nowhere"}]})
+    assert unknown.status_code == 422
+    assert unknown.json()["detail"]["field"] == "office_slug"
+    assert admin.put(url, json=body | {"steps": []}).status_code == 422
+    assert admin.get("/api/services").status_code == 200
 
 
 @pytest.mark.parametrize("path", ["rooms", "offices"])

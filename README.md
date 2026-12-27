@@ -243,7 +243,10 @@ assigned to their directory rooms. Building names can change without breaking th
 `spline_object_name` remains unchanged.
 Rooms and Offices tabs each have one Add button for their active section. Faculty room
 assignments now point to the canonical building-panel room listings.
-Services are grouped into office tabs so staff can focus on one office at a time.
+Services are grouped into office tabs so staff can focus on one office at a time. Staff can add,
+edit and delete services there, and edit each office's hours and location. The hours text on the
+kiosk is built from the chosen days and times. Opening times are whole hours; closing times can be
+half past. The Clearance guide section edits the guide's title, summary and steps.
 Directory faculty and staff profiles are clickable in the building panel; admins can edit
 specializations and educational background as separate lists.
 

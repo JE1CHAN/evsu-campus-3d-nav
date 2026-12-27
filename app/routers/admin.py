@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import NoReturn
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +24,7 @@ from app.models.entities import (
     CampusOffice,
     CampusEvent,
     OfficeService,
+    ServiceGuide,
 )
 from app.schemas.admin import (
     BuildingAdminOut,
@@ -38,9 +40,13 @@ from app.schemas.admin import (
     DirectoryStaffPatch,
     EventAdminOut,
     EventIn,
+    GuideAdminIn,
+    GuideAdminOut,
+    GuideStepAdmin,
     AdminPasswordResetRequestIn,
     AdminPasswordResetIn,
     LoginIn,
+    OfficeHoursIn,
     ServiceAdminIn,
     ServiceAdminOut,
     ServiceOfficeAdminOut,
@@ -58,6 +64,9 @@ logger = logging.getLogger(__name__)
 _MANILA_TZ = timezone(timedelta(hours=8))
 _RESET_CODE_TTL_MINUTES = 10
 _RESET_CODE_MAX_ATTEMPTS = 5
+_DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+_GUIDE_STEPS = TypeAdapter(list[GuideStepAdmin])
+_TEXT_COLUMN_BYTES = 65_535  # MySQL TEXT
 router = APIRouter(prefix="/admin", tags=["admin"])
 guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
 
@@ -98,21 +107,132 @@ def _service_out(service: OfficeService) -> ServiceAdminOut:
     )
 
 
+def _clock(hour: float) -> str:
+    whole, minutes = divmod(round(hour * 60), 60)
+    return f"{whole % 12 or 12}:{minutes:02d} {'PM' if 12 <= whole < 24 else 'AM'}"
+
+
+def _day_label(days: list[int]) -> str:
+    """[1,2,3,4,5] -> "Mon–Fri"; [1,3,6,7] -> "Mon, Wed, Sat, Sun"."""
+    runs: list[list[int]] = []
+    for day in days:
+        if runs and day == runs[-1][-1] + 1:
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    return ", ".join(
+        f"{_DAY_NAMES[run[0] - 1]}–{_DAY_NAMES[run[-1] - 1]}"
+        if len(run) > 2
+        else ", ".join(_DAY_NAMES[day - 1] for day in run)
+        for run in runs
+    )
+
+
+def _hours_label(body: OfficeHoursIn) -> str:
+    """Built from the same values as the kiosk's open/closed badge, so the two always agree."""
+    label = f"{_day_label(body.open_days)} · {_clock(body.open_hour)} – {_clock(body.close_hour)}"
+    return f"{label} ({body.hours_note})" if body.hours_note else label
+
+
+def _service_office_out(office: CampusOffice) -> ServiceOfficeAdminOut:
+    note = re.search(r"\(([^()]+)\)\s*$", office.hours_label)
+    return ServiceOfficeAdminOut(
+        id=office.id,
+        slug=office.slug,
+        name=office.name,
+        building_id=office.building_id,
+        building_name=office.building.name if office.building else None,
+        room_or_floor=office.room_or_floor,
+        open_hour=office.open_hour,
+        close_hour=office.close_hour,
+        open_days=[int(day) for day in re.findall(r"[1-7]", office.open_days)],
+        hours_label=office.hours_label,
+        hours_note=note[1] if note else None,
+        services=[_service_out(service) for service in office.services],
+    )
+
+
 @guarded.get("/services", response_model=list[ServiceOfficeAdminOut])
 def list_admin_services(db: Session = Depends(get_db)) -> list[ServiceOfficeAdminOut]:
     offices = db.scalars(
         select(CampusOffice)
-        .options(selectinload(CampusOffice.services))
+        .options(selectinload(CampusOffice.services), selectinload(CampusOffice.building))
         .order_by(CampusOffice.sort_order, CampusOffice.name)
     )
-    return [
-        ServiceOfficeAdminOut(
-            id=office.id,
-            name=office.name,
-            services=[_service_out(service) for service in office.services],
+    return [_service_office_out(office) for office in offices]
+
+
+@guarded.put("/services/offices/{office_id}", response_model=ServiceOfficeAdminOut)
+def edit_office_hours(
+    office_id: int, body: OfficeHoursIn, db: Session = Depends(get_db)
+) -> ServiceOfficeAdminOut:
+    office = db.get(CampusOffice, office_id)
+    if not office:
+        _missing("Office")
+    _check_event_building(db, body.building_id)
+    office.building_id = body.building_id
+    office.room_or_floor = body.room_or_floor
+    office.open_hour = body.open_hour
+    office.close_hour = body.close_hour
+    office.open_days = ",".join(str(day) for day in body.open_days)
+    office.hours_label = _hours_label(body)
+    db.flush()
+    db.refresh(office)
+    if office.close_hour != body.close_hour:  # an old whole-number column rounds 4:30 PM to 5
+        db.rollback()
+        raise problem(
+            409,
+            "This database only stores whole hours. Ask the developer to run "
+            "database/migrate_office_half_hours.sql.",
+            "close_hour",
         )
-        for office in offices
-    ]
+    db.commit()
+    return _service_office_out(office)
+
+
+def _guide_out(guide: ServiceGuide) -> GuideAdminOut:
+    try:
+        steps = _GUIDE_STEPS.validate_json(guide.steps_json)
+    except ValidationError as exc:
+        logger.error("Invalid stored guide steps: service_guide:%s", guide.id)
+        raise problem(
+            500, "The stored guide steps are invalid. Please contact an administrator."
+        ) from exc
+    return GuideAdminOut(
+        id=guide.id,
+        question_title=guide.question_title,
+        summary=guide.summary,
+        steps=steps,
+    )
+
+
+@guarded.get("/services/guides", response_model=list[GuideAdminOut])
+def list_guides(db: Session = Depends(get_db)) -> list[GuideAdminOut]:
+    return [_guide_out(guide) for guide in db.scalars(select(ServiceGuide).order_by(ServiceGuide.id))]
+
+
+@guarded.put("/services/guides/{guide_id}", response_model=GuideAdminOut)
+def edit_guide(
+    guide_id: int, body: GuideAdminIn, db: Session = Depends(get_db)
+) -> GuideAdminOut:
+    guide = db.get(ServiceGuide, guide_id)
+    if not guide:
+        _missing("Guide")
+    known_offices = set(db.scalars(select(CampusOffice.slug)))
+    if any(step.office_slug not in known_offices for step in body.steps):
+        raise problem(422, "That office no longer exists. Choose another.", "office_slug")
+    # Not ASCII-escaped: AGILA searches this text, and "ñ" must stay readable.
+    steps_json = json.dumps(
+        [{"step": number, **step.model_dump()} for number, step in enumerate(body.steps, 1)],
+        ensure_ascii=False,
+    )
+    if len(steps_json.encode()) > _TEXT_COLUMN_BYTES:
+        raise problem(422, "The guide is too long. Shorten some of the steps.")
+    guide.question_title = body.question_title
+    guide.summary = body.summary
+    guide.steps_json = steps_json
+    db.commit()
+    return _guide_out(guide)
 
 
 @guarded.post(
@@ -161,6 +281,15 @@ def edit_admin_service(
     db.commit()
     db.refresh(service)
     return _service_out(service)
+
+
+@guarded.delete("/services/{service_id}", status_code=204)
+def delete_admin_service(service_id: int, db: Session = Depends(get_db)) -> None:
+    service = db.get(OfficeService, service_id)
+    if not service:
+        _missing("Service")
+    db.delete(service)
+    db.commit()
 
 
 @router.post("/login")

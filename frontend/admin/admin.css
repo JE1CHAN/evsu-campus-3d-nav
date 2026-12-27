@@ -107,6 +107,7 @@ button { cursor: pointer; }
 .service-admin__description { margin-top: var(--s1); color: var(--text-muted); }
 .service-admin__requirements { margin-top: var(--s2); padding-left: var(--s4); color: var(--text-muted); list-style: disc; }
 .service-admin__meta { margin-top: var(--s2); }
+.service-office__meta { margin-bottom: var(--s3); }
 .service-office__empty { padding: var(--s4) 0; color: var(--text-muted); }
 .subtab {
   min-height: calc(var(--tap) - 4px); padding: 0 var(--s4);
@@ -159,6 +160,9 @@ button { cursor: pointer; }
 .field__error { display: flex; align-items: center; gap: var(--s1); color: var(--admin-error); font-weight: 600; font-size: var(--text-sm); min-height: 0; }
 .field__error:empty { display: none; }
 .check { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); font-weight: 600; }
+.check-group { display: flex; flex-wrap: wrap; gap: 0 var(--s4); padding: 0 var(--s3); }
+fieldset.field { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+fieldset.field legend { padding: 0; font-weight: 700; margin-bottom: var(--s1); }
 .check input { width: 24px; height: 24px; accent-color: var(--secondary); }
 
 .t-input { transition: border-color 150ms ease-out; will-change: transform; }

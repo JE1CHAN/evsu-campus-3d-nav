@@ -2,7 +2,14 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 MAX_SORT_ORDER = 9999
 
@@ -324,7 +331,102 @@ class ServiceAdminOut(BaseModel):
     fee_note: str | None
 
 
+class OfficeHoursIn(BaseModel):
+    building_id: int | None = None
+    room_or_floor: str = Field(max_length=120)
+    # offices.open_hour is a whole number; closing times can use quarter hours (16.5 = 4:30 PM).
+    open_hour: int = Field(ge=0, le=23)
+    close_hour: float = Field(gt=0, le=24, multiple_of=0.25)
+    open_days: list[int]
+    hours_note: str | None = Field(None, max_length=60)
+
+    @field_validator("room_or_floor")
+    @classmethod
+    def need_room(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a room, floor or window.")
+        return value
+
+    @field_validator("open_days")
+    @classmethod
+    def valid_days(cls, values: list[int]) -> list[int]:
+        if not values:
+            raise ValueError("Choose at least one day.")
+        if any(not 1 <= day <= 7 for day in values):
+            raise ValueError("Choose days from Monday to Sunday.")
+        return sorted(set(values))
+
+    @field_validator("hours_note")
+    @classmethod
+    def trim_note(cls, value: str | None) -> str | None:
+        value = _clean(value)
+        if value and ("(" in value or ")" in value):
+            raise ValueError("Leave out the parentheses. They are added for you.")
+        return value
+
+    @field_validator("close_hour")
+    @classmethod
+    def closes_after_opening(cls, value: float, info: ValidationInfo) -> float:
+        if value <= info.data.get("open_hour", 0):
+            raise ValueError("The closing time must be after the opening time.")
+        return value
+
+
+class GuideStepAdmin(BaseModel):
+    office_slug: str = Field(max_length=64)
+    title: str = Field(max_length=160)
+    action: str = Field(max_length=600)
+    bring: list[str] = Field(default_factory=list, max_length=15)
+
+    @field_validator("title", "action")
+    @classmethod
+    def need_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Fill in this field.")
+        return value
+
+    @field_validator("bring")
+    @classmethod
+    def clean_bring(cls, values: list[str]) -> list[str]:
+        values = [value.strip() for value in values if value.strip()]
+        if any(len(value) > 200 for value in values):
+            raise ValueError("Each item must be 200 characters or fewer.")
+        return values
+
+
+class GuideAdminIn(BaseModel):
+    question_title: str = Field(max_length=200)
+    summary: str = Field(max_length=1000)
+    steps: list[GuideStepAdmin] = Field(min_length=1, max_length=12)
+
+    @field_validator("question_title", "summary")
+    @classmethod
+    def need_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Fill in this field.")
+        return value
+
+
+class GuideAdminOut(BaseModel):
+    id: int
+    question_title: str
+    summary: str
+    steps: list[GuideStepAdmin]
+
+
 class ServiceOfficeAdminOut(BaseModel):
     id: int
+    slug: str
     name: str
+    building_id: int | None
+    building_name: str | None
+    room_or_floor: str
+    open_hour: int
+    close_hour: float
+    open_days: list[int]
+    hours_label: str
+    hours_note: str | None
     services: list[ServiceAdminOut]
