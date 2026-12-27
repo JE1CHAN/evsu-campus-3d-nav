@@ -79,7 +79,7 @@ The chatbot uses a **retrieval-augmented generation (RAG)** pattern. In plain te
 
 The Gemini key is read by the backend, not the browser. The model is instructed to answer only from the provided campus context, avoid inventing campus details, and reply in the student's language. This instruction reduces unsupported answers; it does not guarantee that every generated answer is correct.
 
-**Important distinction:** the campus lookup is currently keyword-based matching, not vector search or a model trained on campus data. It is intentionally straightforward and explainable, but may miss synonyms, spelling variations or phrasing in Tagalog, Waray and Cebuano.
+**Important distinction:** the campus lookup is currently keyword-based matching, not vector search or a model trained on campus data. It is intentionally straightforward and explainable, but may miss synonyms or longer phrasing. A word list covers common Tagalog, Waray and Cebuano terms, and small misspellings of building, office and staff names are corrected.
 
 ### C. Viewing an event and locating its building
 
