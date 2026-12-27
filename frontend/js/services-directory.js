@@ -20,7 +20,7 @@ function escapeHtml(value = '') {
     .replaceAll("'", '&#039;');
 }
 
-function isOfficeOpenNow(office) {
+export function isOfficeOpenNow(office) {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Manila',

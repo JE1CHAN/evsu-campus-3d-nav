@@ -7,7 +7,6 @@
   <meta name="robots" content="noindex">
   <title>Campus admin | EVSU-OC Campus Navigator</title>
   <link rel="icon" href="../assets/agila_favicon.png" type="image/png" sizes="any">
-  <link rel="preload" href="../vendor/fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../vendor/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../css/tokens.css">
   <link rel="stylesheet" href="admin.css">
@@ -77,25 +76,30 @@
 
 <!-- ============ App ============ -->
 <div class="shell" id="shell" hidden>
-  <header class="bar">
-    <h1>Campus admin</h1>
-    <div class="bar__actions">
-      <a class="btn btn--bar" href="../" aria-label="Back to kiosk">
-        <span data-icon="map" data-icon-size="20"></span><span class="bar__back-label">Back to kiosk</span>
-      </a>
-      <button class="btn btn--bar" id="logout" type="button"><span data-icon="log-out" data-icon-size="24"></span>Sign out</button>
+  <header class="top">
+    <p class="brand"><img src="../assets/agila_favicon.png" width="36" height="36" alt="">E-KLIK admin</p>
+    <div class="tabs" role="tablist" aria-label="What to edit">
+      <button class="tab" role="tab" id="tab-overview" aria-controls="view" aria-selected="true" data-view="overview"><span data-icon="layout-grid" data-icon-size="20"></span>Overview</button>
+      <button class="tab" role="tab" id="tab-events" aria-controls="view" aria-selected="false" data-view="events" tabindex="-1"><span data-icon="calendar" data-icon-size="20"></span>Events</button>
+      <button class="tab" role="tab" id="tab-rooms" aria-controls="view" aria-selected="false" data-view="rooms" tabindex="-1"><span data-icon="door-open" data-icon-size="20"></span><span>Rooms<span class="tab__more"> &amp; offices</span></span></button>
+      <button class="tab" role="tab" id="tab-buildings" aria-controls="view" aria-selected="false" data-view="buildings" tabindex="-1"><span data-icon="building-2" data-icon-size="20"></span>Buildings</button>
+      <button class="tab" role="tab" id="tab-services" aria-controls="view" aria-selected="false" data-view="services" tabindex="-1"><span data-icon="clipboard-list" data-icon-size="20"></span>Services</button>
     </div>
+    <p class="clock"><span data-icon="clock-3" data-icon-size="20"></span><span><span id="clock-time"></span><small>Campus time</small></span></p>
   </header>
 
-  <div class="wrap">
-    <div class="tabs" role="tablist" aria-label="What to edit">
-      <button class="tab" role="tab" id="tab-events" aria-controls="view" aria-selected="true" data-view="events"><span data-icon="calendar" data-icon-size="24"></span>Events</button>
-      <button class="tab" role="tab" id="tab-rooms" aria-controls="view" aria-selected="false" data-view="rooms" tabindex="-1"><span data-icon="door-open" data-icon-size="24"></span>Rooms &amp; offices</button>
-      <button class="tab" role="tab" id="tab-buildings" aria-controls="view" aria-selected="false" data-view="buildings" tabindex="-1"><span data-icon="building-2" data-icon-size="24"></span>Buildings</button>
-      <button class="tab" role="tab" id="tab-services" aria-controls="view" aria-selected="false" data-view="services" tabindex="-1"><span data-icon="clipboard-list" data-icon-size="24"></span>Services</button>
+  <aside class="rail" aria-label="Display and session">
+    <div class="rail__group" role="group" aria-label="Theme">
+      <button class="rail__btn" type="button" data-theme-choice="light" aria-label="Light theme" title="Light theme"><span data-icon="sun" data-icon-size="20"></span></button>
+      <button class="rail__btn" type="button" data-theme-choice="dark" aria-label="Dark theme" title="Dark theme"><span data-icon="moon" data-icon-size="20"></span></button>
     </div>
-    <section id="view" role="tabpanel" tabindex="-1" aria-live="polite"></section>
-  </div>
+    <div class="rail__group">
+      <a class="rail__btn" href="../" title="Back to kiosk" aria-label="Back to kiosk"><span data-icon="map" data-icon-size="20"></span><span class="rail__label">Kiosk</span></a>
+      <button class="rail__btn" id="logout" type="button" title="Sign out" aria-label="Sign out"><span data-icon="log-out" data-icon-size="20"></span><span class="rail__label">Sign out</span></button>
+    </div>
+  </aside>
+
+  <main class="content"><section id="view" role="tabpanel" tabindex="-1"></section></main>
 </div>
 
 <!-- ============ Form / confirm dialog (one element, refilled) ============ -->
