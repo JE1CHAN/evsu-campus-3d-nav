@@ -261,3 +261,10 @@ CREATE TABLE IF NOT EXISTS admin_change_log (
   PRIMARY KEY (id),
   KEY idx_admin_change_log_username (username)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_recovery_email (
+  id        INT UNSIGNED NOT NULL,
+  email     VARCHAR(254) NOT NULL,
+  signature CHAR(64)     NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB;

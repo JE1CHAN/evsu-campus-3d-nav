@@ -19,6 +19,7 @@ from app.models.entities import (
     AdminChangeLog,
     AdminCredential,
     AdminPasswordReset,
+    AdminRecoveryEmail,
     Building,
     BuildingDirectoryOffice,
     BuildingDirectoryRoom,
@@ -56,6 +57,8 @@ from app.schemas.admin import (
     MeOut,
     OfficeHoursIn,
     OwnPasswordIn,
+    RecoveryEmailIn,
+    RecoveryEmailOut,
     ServiceAdminIn,
     ServiceAdminOut,
     ServiceOfficeAdminOut,
@@ -65,6 +68,7 @@ from app.services.admin_recovery import (
     AdminRecoveryEmailError,
     recovery_email_configured,
     send_password_reset_email,
+    send_recovery_email_changed,
 )
 from app.services.google_calendar import GoogleCalendarWriteError
 from app.routers import admin_auth as auth
@@ -382,6 +386,7 @@ def forgot_password(
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
     if credential is not None and not settings.admin_secret:
         raise problem(503, "Set ADMIN_SECRET in .env to sign admin sessions.")
+    settings = auth.with_recovery_email(db, settings)
     if not recovery_email_configured(settings):
         raise problem(503, "Email password recovery is not configured on the server.")
 
@@ -428,6 +433,7 @@ def reset_password(
     if current_credential is not None and not settings.admin_secret:
         raise problem(503, "Set ADMIN_SECRET in .env to sign admin sessions.")
 
+    settings = auth.with_recovery_email(db, settings)
     submitted_email = body.email.casefold().encode("utf-8")
     configured_email = settings.admin_recovery_email.strip().casefold().encode("utf-8")
     if not hmac.compare_digest(submitted_email, configured_email):
@@ -492,6 +498,23 @@ def me(admin: auth.Admin = Depends(auth.require_admin)) -> auth.Admin:
     return admin
 
 
+def _check_own_password(
+    request: Request, db: Session, settings: Settings, admin: auth.Admin, given: str
+) -> None:
+    ip = request.client.host if request.client else "?"
+    if auth.too_many_fails(ip):
+        raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "current_password")
+    if admin.id:
+        correct = auth.account_password_ok(db.get(AdminAccount, admin.id), given)
+    else:
+        credential = auth.load_credential(db)
+        correct = auth.password_ok(settings, given, credential.password_hash if credential else None)
+    if not correct:
+        auth.record_fail(ip, admin.username)
+        raise problem(422, "That is not your current password.", "current_password")
+    auth.clear_fails(ip, admin.username)
+
+
 @guarded.post("/me/password", status_code=204)
 def change_own_password(
     body: OwnPasswordIn,
@@ -502,22 +525,9 @@ def change_own_password(
     db: Session = Depends(get_db),
 ) -> None:
     _need_secret(settings)
-    ip = request.client.host if request.client else "?"
-    if auth.too_many_fails(ip):
-        raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "current_password")
+    _check_own_password(request, db, settings, admin, body.current_password)
     if admin.id:
         account = db.get(AdminAccount, admin.id)
-        correct = auth.account_password_ok(account, body.current_password)
-    else:
-        credential = auth.load_credential(db)
-        correct = auth.password_ok(
-            settings, body.current_password, credential.password_hash if credential else None
-        )
-    if not correct:
-        auth.record_fail(ip, admin.username)
-        raise problem(422, "That is not your current password.", "current_password")
-    auth.clear_fails(ip, admin.username)
-    if admin.id:
         account.password_hash = auth.hash_password(body.new_password)
         account.auth_version += 1
         admin = auth.account_admin(account)
@@ -592,6 +602,52 @@ def reset_account_password(
     account.auth_version += 1
     change_log.record(db, "Reset password", "account", account.username)
     db.commit()
+
+
+@main_only.get("/recovery-email", response_model=RecoveryEmailOut)
+def get_recovery_email(
+    settings: Settings = Depends(get_settings), db: Session = Depends(get_db)
+) -> RecoveryEmailOut:
+    current = auth.with_recovery_email(db, settings)
+    return RecoveryEmailOut(
+        email=current.admin_recovery_email,
+        mail_ready=recovery_email_configured(
+            current.model_copy(update={"admin_recovery_email": "any"})
+        ),
+    )
+
+
+@main_only.put("/recovery-email", status_code=204)
+def change_recovery_email(
+    body: RecoveryEmailIn,
+    request: Request,
+    background: BackgroundTasks,
+    admin: auth.Admin = Depends(auth.require_admin),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> None:
+    _need_secret(settings)
+    _check_own_password(request, db, settings, admin, body.current_password)
+    current = auth.with_recovery_email(db, settings)
+    if body.email == current.admin_recovery_email:
+        return
+    db.merge(AdminRecoveryEmail(
+        id=1, email=body.email, signature=auth.recovery_email_signature(settings, body.email)
+    ))
+    db.execute(delete(AdminPasswordReset))  # a code already sent to the old address must stop working
+    change_log.record(db, "Changed recovery email", "account", auth.BUILT_IN_USERNAME, [
+        {"field": "Recovery email", "from": current.admin_recovery_email, "to": body.email}
+    ])
+    db.commit()
+    if recovery_email_configured(current):
+        background.add_task(_warn_old_address, current, admin.username)
+
+
+def _warn_old_address(settings: Settings, username: str) -> None:
+    try:
+        send_recovery_email_changed(settings, username)
+    except AdminRecoveryEmailError as exc:
+        logger.error("The old recovery address was not warned: %s", exc)
 
 
 @main_only.get("/log", response_model=list[ChangeLogOut])

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.database import get_db
-from app.models.entities import AdminAccount, AdminCredential
+from app.models.entities import AdminAccount, AdminCredential, AdminRecoveryEmail
 from app.services.rate_limit import too_many_requests
 
 logger = logging.getLogger(__name__)
@@ -150,6 +150,25 @@ def token_account_id(token: str | None) -> int:
     return int(parts[1]) if len(parts) == 4 and re.fullmatch(r"[0-9]{1,9}", parts[1]) else 0
 
 
+def recovery_email_signature(settings: Settings, email: str) -> str:
+    return hmac.new(
+        settings.admin_secret.encode(), f"admin-recovery-email:{email}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def with_recovery_email(db: Session, settings: Settings) -> Settings:
+    """The settings with the address saved on the admin page, if one was saved under this secret."""
+    try:
+        saved = db.get(AdminRecoveryEmail, 1)
+    except ProgrammingError as exc:
+        raise _needs_update("add_admin_accounts.sql", exc) from exc
+    if saved is None or not settings.admin_secret or not hmac.compare_digest(
+        saved.signature, recovery_email_signature(settings, saved.email)
+    ):
+        return settings
+    return settings.model_copy(update={"admin_recovery_email": saved.email})
+
+
 def too_many_fails(ip: str) -> bool:
     recent = [
         fail for fail in _fails.get(ip, []) if time.time() - fail[0] < WINDOW_SECONDS
@@ -186,7 +205,7 @@ def _needs_update(script: str, exc: ProgrammingError) -> HTTPException:
     return HTTPException(
         500,
         {
-            "message": "The database needs an update before you can sign in. Ask the "
+            "message": "The database needs an update before you can do this. Ask the "
             f"developer to run database/{script}.",
             "field": None,
         },
