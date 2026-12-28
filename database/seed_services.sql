@@ -1,15 +1,3 @@
--- =====================================================================
--- Seed the supplied EVSU-OC office directory, services, and clearance guide.
--- Confirm hours, locations, fees, and procedural requirements with campus
--- offices before presenting this information as official.
---
--- Building links resolve by building name, not numeric ID. Offices without
--- a confidently matching building remain unmapped (building_id = NULL).
--- Existing databases: run migrate_office_half_hours.sql first (4:30 PM is 16.5).
--- Safe to rerun: replaces the seeded office slugs and the clearance guide.
--- Run after schema.sql and after seeding buildings:
---   mysql -u root -p evsu_navigator < database/seed_services.sql
--- =====================================================================
 USE evsu_navigator;
 SET NAMES utf8mb4;
 

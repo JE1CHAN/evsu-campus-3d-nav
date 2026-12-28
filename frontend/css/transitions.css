@@ -224,7 +224,6 @@ html[data-theme="dark"] .t-clear-glow {
   mix-blend-mode: screen;
 }
 
-/* Directory and guide panels share the same content box and move in opposite directions. */
 .t-page-slide {
   position: relative;
 }
@@ -262,7 +261,6 @@ html[data-theme="dark"] .t-clear-glow {
   transition-delay: var(--page-stagger);
 }
 
-/* The mirror keeps the typed query visible while the clear action dissolves it. */
 .t-clear {
   position: relative;
   overflow: hidden;
@@ -335,7 +333,6 @@ html[data-theme="dark"] .t-clear-glow {
   100% { opacity: 0; }
 }
 
-/* Accordion content clips only its inner wrapper while the row stays interactive. */
 .t-acc-panel {
   display: grid;
   grid-template-rows: 0fr;
@@ -373,7 +370,6 @@ html[data-theme="dark"] .t-clear-glow {
   transform: scaleY(-1);
 }
 
-/* Document checks expose their state to assistive technology through aria-checked. */
 .t-check {
   transition:
     background var(--check-box) var(--check-ease),

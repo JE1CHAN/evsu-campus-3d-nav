@@ -2,7 +2,6 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <!-- user-scalable=no: kiosk. The page itself must not pinch-zoom; the 3D canvas handles its own pinch. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>E-KLIK Campus Navigator</title>
@@ -17,7 +16,6 @@
   <link rel="stylesheet" href="css/events-bulletin.css">
   <link rel="stylesheet" href="css/services-directory.css">
 
-  <!-- three.js is vendored locally (no CDN), so the kiosk works offline. -->
   <script type="importmap">
   {
     "imports": {
@@ -31,7 +29,6 @@
 
 <div class="app">
 
-  <!-- ============================ Left rail ============================ -->
   <nav class="rail" id="rail" aria-label="Main" data-expanded="false">
     <div class="rail__top">
       <button class="rail__menu" id="rail-menu" type="button" aria-expanded="false" aria-controls="rail">
@@ -94,21 +91,17 @@
     </div>
   </nav>
 
-  <!-- ============================ Map stage ============================ -->
   <main class="stage" id="stage">
     <h1 class="sr-only">EVSU Ormoc Campus 3D map</h1>
 
     <canvas id="campus-canvas" class="map-canvas" tabindex="0"
             aria-label="Interactive 3D campus map. Drag to rotate, pinch or use the zoom buttons to zoom, tap a building for details and a walking route from the main gate."></canvas>
 
-    <!-- Gold pin, moved by JS to sit on the selected building -->
     <div class="map-pin" id="map-pin" aria-hidden="true">
       <span class="map-pin__icon" data-icon="map-pin" data-icon-size="64"></span>
     </div>
-    <!-- Gold dot, moved by JS to where the walking route begins -->
     <div class="map-start" id="map-start" aria-hidden="true"></div>
 
-    <!-- One search box for everything. The info panel opens underneath it. -->
     <form class="search" id="search" role="search" autocomplete="off">
       <div class="search__box">
         <span data-icon="search" data-icon-size="24"></span>
@@ -141,7 +134,6 @@
       <button class="map-route__clear" id="map-route-clear" type="button">Clear<span class="map-route__word"> route</span></button>
     </div>
 
-    <!-- Loader lives inside the map area so the rail stays usable -->
     <div class="map-loader" id="map-loader" data-state="loading" role="status" aria-live="polite">
       <div class="map-loader__body" id="loader-progress">
         <img class="map-loader__pose" src="./assets/agila_loading.png" width="160" height="160" alt="" decoding="async">
@@ -163,7 +155,6 @@
       </div>
     </div>
 
-    <!-- Info panel: lists and building details. `inert` while closed. -->
     <aside class="panel t-panel-slide" id="info-panel" data-open="false" inert aria-labelledby="panel-title">
       <header class="panel__head">
         <h2 id="panel-title" tabindex="-1">Buildings</h2>
@@ -351,7 +342,6 @@
   </aside>
 </div>
 
-<!-- ============================ AGILA chat ============================ -->
 <button class="chat-toggle" id="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-panel">
   <span class="t-icon-swap" id="chat-icons" data-state="a">
     <span class="t-icon" data-icon-slot="a"><img class="chat-toggle__avatar" src="./assets/agila_chat_icon.png" alt=""></span>
@@ -380,7 +370,6 @@
 
 <div id="bulletin-toast" class="bulletin-toast t-toast" role="status" aria-live="polite"></div>
 
-<!-- ============================ Welcome screen ============================ -->
 <div class="welcome t-stagger" id="welcome" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="welcome-title" data-state="visible">
   <div class="welcome__inner">
     <h2 class="welcome__title" id="welcome-title">
@@ -392,7 +381,6 @@
     <p class="welcome__lead t-stagger-line t-stagger-line--4">Find any building, room, or office in seconds.</p>
     <button class="welcome__start" id="welcome-start" type="button">Tap anywhere to start</button>
   </div>
-  <!-- AGILA is maroon, so he stands on the cream side of the split (he would vanish on the maroon side). -->
   <div class="welcome__art">
     <img class="welcome__mascot t-stagger-line t-stagger-line--2" src="./assets/agila_welcome.png" width="500" height="500"
          alt="AGILA, the EVSU eagle mascot, waving hello" decoding="async" fetchpriority="high">

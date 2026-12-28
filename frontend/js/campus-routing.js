@@ -66,7 +66,6 @@ function findShortestPaths(startKey, neighbors) {
   return { distances, previous };
 }
 
-/** Build a walkable-surface graph from the flat, non-building meshes in the model. */
 export function createCampusRouting(modelRoot, buildingRoots, getBuildingBounds) {
   const buildingRootSet = new Set(buildingRoots.values());
   const points = new Map();
@@ -399,4 +398,3 @@ export async function loadUnityCampusRouting(modelRoot, buildingRoots, routesUrl
   if (!routes.size) return null;
   return { pathTo: (buildingRoot) => routes.get(buildingRoot.name) ?? null };
 }
- 

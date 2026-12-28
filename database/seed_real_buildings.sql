@@ -1,13 +1,3 @@
--- =====================================================================
--- Real EVSU-OC building list (names taken from the Unity project's object names)
--- Run in MySQL:   USE evsu_navigator;   then   SOURCE seed_real_buildings.sql;
---
--- WARNING: this DELETES the sample faculty and buildings from seed.sql.
---          Directory rooms, offices and staff below are the canonical building-panel data.
---          (search_logs and trending_faqs are NOT touched.)
--- TODO(team): confirm every official name and replace placeholder staff details.
--- The object names (2nd column) must match the 3D model EXACTLY.
--- =====================================================================
 USE evsu_navigator;
 
 DELETE FROM faculty;
@@ -31,10 +21,8 @@ INSERT INTO buildings (name, spline_object_name, description) VALUES
  ('Stage',                           'building_stage',                NULL),
  ('Maintenance Office',              'building_maintenance_office',   NULL);
 
--- Check: should list 16 rows.
 SELECT id, name, spline_object_name FROM buildings ORDER BY name;
 
--- Building detail directory data transferred from the former JS directory.
 INSERT INTO building_directory_rooms (building_id, name, floor, sort_order)
 SELECT b.id, seed.name, seed.floor, seed.display_order
 FROM (

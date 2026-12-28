@@ -1,8 +1,3 @@
-"""FastAPI dependencies and helpers for signed admin sessions.
-
-Two kinds of sign-in: the built-in main admin ("admin", password from .env or admin_credentials),
-which nobody can turn off from the admin page, and one admin_accounts row per person.
-"""
 import base64
 import binascii
 import hashlib
@@ -31,7 +26,6 @@ WINDOW_SECONDS = 300
 MAX_RECOVERY_REQUESTS = 3
 RECOVERY_WINDOW_SECONDS = 900
 _PBKDF2_ITERATIONS = 600_000
-# Checked for unknown usernames, so the reply takes as long as for a real one.
 _NO_ACCOUNT_HASH = f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${'A' * 22}${'A' * 43}"
 _fails: dict[str, list[tuple[float, str]]] = {}
 _recovery_attempts: dict[str, list[float]] = {}
@@ -39,8 +33,6 @@ _recovery_attempts: dict[str, list[float]] = {}
 
 @dataclass(frozen=True)
 class Admin:
-    """Who is signed in. id 0 is the built-in main admin."""
-
     id: int
     username: str
     display_name: str
@@ -145,7 +137,6 @@ def reset_code_hash(settings: Settings, code: str) -> str:
 
 
 def token_account_id(token: str | None) -> int:
-    """Which account a token claims to be for. Not proof: check it with token_valid."""
     parts = (token or "").split(".")
     return int(parts[1]) if len(parts) == 4 and re.fullmatch(r"[0-9]{1,9}", parts[1]) else 0
 
@@ -157,7 +148,6 @@ def recovery_email_signature(settings: Settings, email: str) -> str:
 
 
 def with_recovery_email(db: Session, settings: Settings) -> Settings:
-    """The settings with the address saved on the admin page, if one was saved under this secret."""
     try:
         saved = db.get(AdminRecoveryEmail, 1)
     except ProgrammingError as exc:
@@ -182,7 +172,6 @@ def record_fail(ip: str, username: str) -> None:
 
 
 def clear_fails(ip: str, username: str) -> None:
-    """Only this username's: signing in to your own account must not buy more guesses at another."""
     _fails[ip] = [fail for fail in _fails.get(ip, []) if fail[1] != username]
 
 
@@ -195,13 +184,12 @@ def too_many_recovery_requests(ip: str) -> bool:
 def load_credential(db: Session) -> AdminCredential | None:
     try:
         return db.get(AdminCredential, 1)
-    except ProgrammingError as exc:  # MySQL's error for a missing table
+    except ProgrammingError as exc:
         raise _needs_update("add_admin_password_recovery.sql", exc) from exc
 
 
 def _needs_update(script: str, exc: ProgrammingError) -> HTTPException:
     logger.error("A table for the admin page is missing: %s", exc.orig)
-    # 500, not 503: the sign-in page shows 503 as "switched off".
     return HTTPException(
         500,
         {
@@ -245,7 +233,7 @@ def require_admin(
         settings, token, auth_version=admin.auth_version, account_id=admin.id
     ):
         raise HTTPException(401, "Please sign in.")
-    db.info["admin"] = admin  # the change log reads this
+    db.info["admin"] = admin
     return admin
 
 

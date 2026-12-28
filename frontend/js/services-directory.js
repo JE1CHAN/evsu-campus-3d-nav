@@ -236,7 +236,7 @@ export function initServicesDirectory({
   let activeRequest = null;
   let toastTimer = null;
   let headerTimer = null;
-  let wantedOffice = null;       // slug to show once the directory has loaded
+  let wantedOffice = null;
   let wantedGuide = 'clearance';
   const checkedKeys = new Set();
   let syncSearchClearButton = () => {};
@@ -679,7 +679,6 @@ export function initServicesDirectory({
     }
   }
 
-  /** Scroll to the office a search result asked for and open its services. */
   function showWantedOffice() {
     if (!wantedOffice || loadState !== 'ready') return;
     const card = list.querySelector(`[data-office-slug="${CSS.escape(wantedOffice)}"]`);
@@ -712,7 +711,7 @@ export function initServicesDirectory({
         showPage(2);
       }
     } else {
-      if (officeSlug) {          // the card may be hidden by an earlier filter
+      if (officeSlug) {
         searchQuery = '';
         searchInput.value = '';
         syncSearchClearButton();

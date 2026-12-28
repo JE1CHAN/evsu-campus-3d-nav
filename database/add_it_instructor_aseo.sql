@@ -1,5 +1,3 @@
--- Add Prof. Marc Fritz Y. Aseo to the IT Faculty directory without reseeding campus data.
--- Safe to rerun. Ensure the IT Faculty office and profile-detail columns exist first.
 USE evsu_navigator;
 
 DROP PROCEDURE IF EXISTS add_it_instructor_aseo;

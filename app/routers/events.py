@@ -1,4 +1,3 @@
-"""GET /api/events — local or SASO calendar-backed bulletin entries."""
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query

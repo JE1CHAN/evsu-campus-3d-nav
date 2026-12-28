@@ -1,4 +1,3 @@
-"""Office directory and multi-office service guide endpoints."""
 import json
 import logging
 from typing import NoReturn

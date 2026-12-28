@@ -1,8 +1,3 @@
-"""API tests. Run from the project root:  pytest
-
-Uses an in-memory SQLite database and a fake Gemini, so no MySQL server or API key is needed.
-This is the benefit of `Depends(get_db)`: tests can swap the database out.
-"""
 from datetime import datetime, timezone
 
 import pytest
@@ -32,8 +27,8 @@ from app.routers import chat as chat_router
 from app.services import events_provider, rate_limit
 engine = create_engine(
     "sqlite://",
-    poolclass=StaticPool,                       # one shared in-memory DB for all connections
-    connect_args={"check_same_thread": False},  # FastAPI runs sync routes in worker threads
+    poolclass=StaticPool,
+    connect_args={"check_same_thread": False},
 )
 TestSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
@@ -47,7 +42,6 @@ def client(monkeypatch):
         "get_settings",
         lambda: Settings(events_source="local", saso_calendar_confirmed=False),
     )
-    # The sample events are in December 2026, so the feed must not see today's date.
     monkeypatch.setattr(
         events_provider, "_now", lambda: datetime(2026, 12, 1, tzinfo=timezone.utc)
     )
@@ -155,8 +149,7 @@ def client(monkeypatch):
         captured["prompt"] = prompt
         return "The computer lab is in the IT Building, Room 101."
 
-    monkeypatch.setattr(chat_router, "ask_gemini", fake_gemini)  # patch where it is USED
-    # Default for these tests = the mock provider (what a fresh checkout uses). Tests can switch it.
+    monkeypatch.setattr(chat_router, "ask_gemini", fake_gemini)
     provider = {"value": "mock"}
     monkeypatch.setattr(chat_router, "get_settings", lambda: Settings(chat_provider=provider["value"]))
     test_client = TestClient(app)
@@ -169,17 +162,15 @@ def client(monkeypatch):
 
 
 def test_chat_returns_answer_sources_and_logs_query(client):
-    client.provider["value"] = "gemini"   # this test is about the Gemini (RAG prompt) path
+    client.provider["value"] = "gemini"
     response = client.post("/api/chat", json={"question": "Where is the computer laboratory?"})
     assert response.status_code == 200
     body = response.json()
     assert "Room 101" in body["answer"]
     assert any(s["type"] == "directory_room" for s in body["sources"])
 
-    # RAG: the DB row must have been injected into the prompt Gemini receives
     assert "Computer Laboratory 1" in client.captured["prompt"]
     assert '[MAP ACTION] The chat displays a "Show IT Building on map" button.' in client.captured["prompt"]
-    # ML feed: the question must be logged
     with TestSession() as db:
         assert db.scalars(select(SearchLog.user_query)).all() == ["Where is the computer laboratory?"]
 
@@ -333,7 +324,7 @@ def test_chat_limits_questions_per_address_and_recovers(client, monkeypatch):
 
     assert blocked.status_code == 429
     assert "wait a minute" in blocked.json()["detail"]
-    with TestSession() as db:  # a refused question is not logged, so it cannot skew trending FAQs
+    with TestSession() as db:
         assert len(db.scalars(select(SearchLog)).all()) == chat_router.MAX_QUESTIONS
 
     other = TestClient(app, client=("10.0.0.2", 50000))
@@ -460,7 +451,6 @@ def test_events_feed_hides_events_that_are_over(client, monkeypatch):
         )
         return [item["title"] for item in client.get("/api/events").json()["items"]]
 
-    # Manila is UTC+8. Orientation has no end time, so it stays until its day is over.
     assert titles_at(2026, 12, 8, 15, 59) == ["Orientation", "Scholarship Renewal"]
     assert titles_at(2026, 12, 8, 16, 0) == ["Scholarship Renewal"]
     assert titles_at(2026, 12, 12, 8, 59) == ["Scholarship Renewal"]
@@ -598,12 +588,11 @@ def test_ical_feed_parses_all_day_events(client, monkeypatch):
     assert timed_item["starts_at"] == "2026-12-15T13:30:00+08:00"
 
 
-# ---- mock provider (CHAT_PROVIDER=mock) -------------------------------------------------
 def test_mock_names_a_building_and_points_at_it_on_the_map(client):
     body = client.post("/api/chat", json={"question": "Find the IT Building"}).json()
     assert "IT Building" in body["answer"]
     assert body["show_on_map"] == {"building_id": 1, "object_name": "building_it", "name": "IT Building"}
-    assert "prompt" not in client.captured   # Gemini was not called
+    assert "prompt" not in client.captured
 
 
 def test_mock_answers_a_room_question_from_the_database(client):
@@ -629,7 +618,6 @@ def test_mock_answers_office_and_clearance_guide_questions(client):
 
 
 def _add_campus_directory():
-    """Records that used to send visitors to the wrong building, or nowhere."""
     with TestSession() as db:
         it = db.scalar(select(Building))
         old = Building(name="Old Technology Building", spline_object_name="building_old_technology",
@@ -668,7 +656,6 @@ def _add_campus_directory():
         ("Where is the IPDO?", "IPDO is in the Business", "Business Management Building"),
         ("Where is Sir Aseo?", "MARC FRITZ Y. ASEO", "IT Building"),
         ("Where are the biology labs?", "BIOLOGY LABORATORY", "Old Technology Building"),
-        # Tagalog, Waray, Cebuano
         ("Paano kumuha ng TOR?", "Transcript of Records (TOR)", "IT Building"),
         ("Anong oras nagsasara ang kahera?", "4:30 PM", "IT Building"),
         ("Hain it Technology Building?", "found the Technology", "Technology Building"),
@@ -676,7 +663,6 @@ def _add_campus_directory():
         ("Saan ang daan papunta sa Technology Building?", "found the Technology", "Technology Building"),
         ("Hain it IT Building?", "found the IT Building", "IT Building"),
         ("Unsa orasa mo-abli ang registrar?", "Office of the Campus Registrar", "IT Building"),
-        # Misspellings
         ("Where is the regstrar?", "Office of the Campus Registrar", "IT Building"),
         ("Old Technolgy bulding", "found the Old Technology", "Old Technology Building"),
     ],
@@ -732,9 +718,9 @@ def test_mock_uses_the_selected_building_for_this_building_questions(client):
     ("query", "first"),
     [
         ("registrar", ("office", "Office of the Campus Registrar")),
-        ("reg", ("office", "Office of the Campus Registrar")),       # still typing
-        ("regstrar", ("office", "Office of the Campus Registrar")),  # misspelled
-        ("kahera", ("office", "Cashier & Accounting Office")),       # Tagalog
+        ("reg", ("office", "Office of the Campus Registrar")),
+        ("regstrar", ("office", "Office of the Campus Registrar")),
+        ("kahera", ("office", "Cashier & Accounting Office")),
         ("technology", ("building", "Technology Building")),
         ("biology lab", ("room", "BIOLOGY LABORATORY")),
         ("ipdo", ("directory_office", "IPDO")),

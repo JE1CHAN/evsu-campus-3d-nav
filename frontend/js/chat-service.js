@@ -1,14 +1,3 @@
-/**
- * The ONLY place the chat UI talks to the backend.
- *
- *   sendMessage(history, { buildingId }) -> { text, sources, showOnMap }
- *
- * The UI never knows which AI is behind it. The server decides with CHAT_PROVIDER=mock|gemini
- * (see app/config.py), so connecting Gemini later changes nothing in the browser, and the
- * Gemini key never reaches client code.
- *
- * history = [{ role: 'user' | 'bot', text: '...' }, ...]  (the last user message is the question)
- */
 import { config } from './config.js';
 
 export async function sendMessage(history, { buildingId = null, signal } = {}) {
@@ -31,6 +20,6 @@ export async function sendMessage(history, { buildingId = null, signal } = {}) {
   return {
     text: data.answer,
     sources: data.sources ?? [],
-    showOnMap: data.show_on_map ?? null, // { building_id, object_name, name } or null
+    showOnMap: data.show_on_map ?? null,
   };
 }

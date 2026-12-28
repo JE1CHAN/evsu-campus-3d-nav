@@ -1,13 +1,3 @@
-/**
- * Info panel: the four lists (Buildings, Offices, Facilities, Help) and the
- * building detail view.
- *
- * selectBuilding(objectName) -> GET /api/buildings/by-object/<name> -> detail view
- * `objectName` is the 3D object's name in the .glb and must equal buildings.spline_object_name
- * in MySQL (the column name is a leftover from the Spline plan).
- *
- * Database text is only ever inserted with textContent, never as HTML.
- */
 import { icon } from './icons.js';
 import { config } from './config.js';
 import { credits } from './credits.js';
@@ -21,7 +11,6 @@ const TITLES = {
   help: 'Help',
 };
 
-/** Tiny element helper: el('p', 'note', 'Hello') */
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -31,7 +20,7 @@ function el(tag, className, text) {
 
 function iconSpan(name, size = 24) {
   const span = el('span');
-  span.innerHTML = icon(name, { size }); // static string from icons.js, not user data
+  span.innerHTML = icon(name, { size });
   span.style.display = 'contents';
   return span;
 }
@@ -48,13 +37,12 @@ export function createInfoPanel({
   onOpenChange, onSectionChange, onBuildingSelected, onAskAgila, onAskTrendingQuestion,
 }) {
   let isOpen = false;
-  let listSection = 'buildings';   // which list "Back" returns to
+  let listSection = 'buildings';
   let currentBuilding = null;
   let buildingsCache = null;
   let inflight = null;
-  let renderId = 0;                // ignores answers that arrive after a newer screen was shown
+  let renderId = 0;
 
-  // --- data ------------------------------------------------------------------------------
   async function getBuildings() {
     if (buildingsCache) return buildingsCache;
     const response = await fetch(`${apiBase}/buildings`);
@@ -64,7 +52,6 @@ export function createInfoPanel({
     return buildingsCache;
   }
 
-  // --- shell -----------------------------------------------------------------------------
   function setOpen(open) {
     if (open === isOpen) return;
     isOpen = open;
@@ -89,7 +76,6 @@ export function createInfoPanel({
     return box;
   }
 
-  // --- lists -----------------------------------------------------------------------------
   function buildingRow(b) {
     const row = el('li');
     const button = el('button', 'row');
@@ -113,7 +99,6 @@ export function createInfoPanel({
     return row;
   }
 
-  /** Not cached: offices added on the admin page show up without restarting the kiosk. */
   async function getOffices() {
     const response = await fetch(`${apiBase}/buildings/offices`);
     if (!response.ok) throw new Error(`API error ${response.status}`);
@@ -199,7 +184,7 @@ export function createInfoPanel({
     aboutList.append(aboutRow);
     const pose = el('img', 'help__pose');
     pose.src = config.poses.help;
-    pose.alt = '';                      // decorative
+    pose.alt = '';
     pose.width = pose.height = 160;
     show(TITLES.help, pose, steps, trendingSection, keyboard, aboutList);
     loadTrendingQuestions(trendingList, id);
@@ -259,7 +244,6 @@ export function createInfoPanel({
     }
   }
 
-  // --- building detail -------------------------------------------------------------------
   function renderBuilding(building) {
     const lede = building.description
       ? el('p', 'building__lede', building.description)
@@ -286,7 +270,6 @@ export function createInfoPanel({
     show(building.name, lede, directoryContainer, actions);
   }
 
-  /** `officeId` opens that office's staff list, for a search result that points at it. */
   async function selectBuilding(objectName, officeId = null) {
     const id = ++renderId;
     inflight?.abort();
@@ -311,7 +294,7 @@ export function createInfoPanel({
       if (officeId) {
         const office = bodyEl.querySelector(`[data-office-id="${CSS.escape(officeId)}"]`);
         office?.querySelector('.t-acc-head').click();
-        office?.querySelector('[data-staff-more]')?.click();   // the person may be past the first few
+        office?.querySelector('[data-staff-more]')?.click();
         office?.scrollIntoView({ block: 'nearest' });
       }
       onBuildingSelected?.(building);

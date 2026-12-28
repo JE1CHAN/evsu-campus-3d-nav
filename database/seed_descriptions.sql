@@ -17,5 +17,4 @@ UPDATE buildings SET description = 'Security post of the campus guards, near the
 UPDATE buildings SET description = 'Open stage used for programs, performances and school events.' WHERE spline_object_name = 'building_stage' AND (description IS NULL OR description = '');
 UPDATE buildings SET description = 'Office of the maintenance staff who handle campus repairs and upkeep.' WHERE spline_object_name = 'building_maintenance_office' AND (description IS NULL OR description = '');
 
--- Check: all 16 rows should show a description.
 SELECT name, description FROM buildings ORDER BY name;

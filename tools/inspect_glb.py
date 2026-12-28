@@ -1,17 +1,3 @@
-"""Inspect a .glb before you put it on the website.
-
-    python tools/inspect_glb.py frontend/models/campus.glb
-    python tools/inspect_glb.py frontend/models/campus.glb --db-names building_it building_library
-
-Reports:
-  * file size (budget: aim for under ~15 MB; under ~5 MB is great on phones)
-  * triangle count (aim for under ~500k)
-  * every node named building_*  (these are the clickable ones)
-  * names that look wrong (dots/spaces that three.js would change)
-  * with --db-names: which database names have no matching 3D object, and vice versa
-
-Pure standard library, so it runs anywhere Python runs.
-"""
 import argparse
 import difflib
 import json
@@ -21,8 +7,8 @@ import sys
 from pathlib import Path
 
 PREFIX = "building_"
-GLB_MAGIC = 0x46546C67  # "glTF"
-JSON_CHUNK = 0x4E4F534A  # "JSON"
+GLB_MAGIC = 0x46546C67
+JSON_CHUNK = 0x4E4F534A
 
 
 def read_glb_json(path: Path) -> dict:
@@ -43,18 +29,16 @@ def count_triangles(gltf: dict) -> int:
     total = 0
     for mesh in gltf.get("meshes", []):
         for prim in mesh.get("primitives", []):
-            if prim.get("mode", 4) != 4:  # 4 = TRIANGLES; ignore lines/points
+            if prim.get("mode", 4) != 4:
                 continue
             if "indices" in prim:
                 total += accessors[prim["indices"]]["count"] // 3
             elif "POSITION" in prim.get("attributes", {}):
                 total += accessors[prim["attributes"]["POSITION"]]["count"] // 3
-            # Draco-compressed primitives keep accessor counts too, so the numbers still work.
     return total
 
 
 def instanced_triangles(gltf: dict) -> int:
-    """Triangles actually drawn: a mesh used by 100 nodes (e.g. trees) counts 100 times."""
     meshes = gltf.get("meshes", [])
     accessors = gltf.get("accessors", [])
 
@@ -86,8 +70,6 @@ def mesh_triangles(gltf: dict, index: int) -> int:
 
 
 def heaviest_meshes(gltf: dict, names: list[str], top: int) -> list[tuple[int, int, int, str]]:
-    """Rank meshes by triangles DRAWN = triangles per copy x number of copies (nodes using it).
-    Returns (drawn, per_copy, copies, example_node_name), heaviest first."""
     users: dict[int, list[str]] = {}
     for i, node in enumerate(gltf.get("nodes", [])):
         if "mesh" in node:
@@ -101,7 +83,6 @@ def heaviest_meshes(gltf: dict, names: list[str], top: int) -> list[tuple[int, i
 
 
 def image_sizes(gltf: dict) -> list[tuple[str, float]]:
-    """(mime type, size in MB) for every image embedded in the .glb."""
     views = gltf.get("bufferViews", [])
     out = []
     for img in gltf.get("images", []):
@@ -132,7 +113,6 @@ def main() -> None:
     print(f"Triangles (drawn) : {instanced_triangles(gltf):,}")
     print("Draco compressed : ", "yes" if "KHR_draco_mesh_compression" in gltf.get("extensionsUsed", []) else "no")
 
-    # Where do the megabytes go?
     images = image_sizes(gltf)
     image_mb = sum(mb for _, mb in images)
     print(f"Size breakdown   : images {image_mb:.1f} MB, geometry & the rest {max(size_mb - image_mb, 0):.1f} MB")
@@ -145,7 +125,6 @@ def main() -> None:
             print(f"   {drawn:>9,}  = {per_copy:>7,} x {copies:<4} {name}")
         print("   Decimate/delete the top ones first: that is where the biggest wins are.")
 
-    # Top-level building nodes only (children like building_it_1 are parts of a building).
     parents = {child: i for i, n in enumerate(nodes) for child in n.get("children", [])}
 
     def has_building_ancestor(i: int) -> bool:
@@ -179,7 +158,6 @@ def main() -> None:
         missing_in_db = sorted(model - db)
         print("\nIn the database but NOT in the 3D model:", missing_in_model or "none")
         print("In the 3D model but NOT in the database :", missing_in_db or "none")
-        # Typos are the usual cause: suggest the closest name on the other side.
         for name in missing_in_model:
             close = difflib.get_close_matches(name, missing_in_db, n=1, cutoff=0.8)
             if close:

@@ -1,4 +1,3 @@
-"""GET /api/faqs/trending — reads the table the ML job fills (see app/ml/trending.py)."""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session

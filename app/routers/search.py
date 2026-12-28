@@ -1,8 +1,3 @@
-"""GET /api/search?q= — the search bar: buildings, rooms, offices, staff, services and guides.
-
-Uses the same matching as AGILA (local languages, misspellings), without the AI. Queries are not
-logged, because half-typed words would end up in the trending questions.
-"""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -93,8 +88,6 @@ def search(
     q: str = Query(min_length=2, max_length=100), db: Session = Depends(get_db)
 ) -> SearchResponse:
     results = [_result(record) for record in search_records(db, q)]
-    # The Registrar is both a Services office and an office in its building's panel: show it once,
-    # as the Services one, which also has hours and requirements.
     offices = {result.title for result in results if result.type == "office"}
     return SearchResponse(
         results=[r for r in results if r.type != "directory_office" or r.title not in offices]

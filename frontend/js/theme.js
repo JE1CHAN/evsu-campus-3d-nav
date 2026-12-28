@@ -1,9 +1,3 @@
-/**
- * Light / dark theme.
- * The theme is just  <html data-theme="light|dark">  : tokens.css does the rest.
- * The 3D scene is not CSS, so it reads the same tokens through readSceneTokens().
- * The choice is kept for the current session only (sessionStorage); the idle reset clears it.
- */
 import { config, prefersReducedMotion } from './config.js';
 
 const root = document.documentElement;
@@ -16,7 +10,7 @@ function write(value) {
   try {
     if (value) sessionStorage.setItem(STORAGE_KEY, value);
     else sessionStorage.removeItem(STORAGE_KEY);
-  } catch { /* storage blocked: the theme still works, it just is not remembered */ }
+  } catch { }
 }
 
 function syncThemeToggle(isDark) {
@@ -32,7 +26,6 @@ function syncThemeToggle(isDark) {
   }
 }
 
-/** Colours and light levels for the 3D scene, taken from the CSS variables. */
 export function readSceneTokens() {
   const style = getComputedStyle(root);
   const get = (name) => style.getPropertyValue(name).trim();
@@ -70,7 +63,6 @@ export function initTheme({ button, state, onChange }) {
   return {
     current: () => root.dataset.theme,
     set,
-    /** Idle reset: back to the default theme, and forget the visitor's choice. */
     reset() {
       write(null);
       if (root.dataset.theme !== config.defaultTheme) set(config.defaultTheme, { animate: false, remember: false });

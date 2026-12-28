@@ -1,5 +1,3 @@
--- Upgrade an existing EVSU Navigator database for the admin page.
--- Safe to run repeatedly. Run database/schema.sql first on a new installation.
 USE evsu_navigator;
 
 CREATE TABLE IF NOT EXISTS events (

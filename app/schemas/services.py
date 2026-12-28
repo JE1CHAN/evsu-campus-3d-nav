@@ -1,4 +1,3 @@
-"""Pydantic response models for the office directory and service guides."""
 from pydantic import BaseModel
 
 
