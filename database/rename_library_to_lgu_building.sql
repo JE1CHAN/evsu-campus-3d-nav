@@ -1,6 +1,6 @@
 -- Rename the Library building to "LGU Building" and place the Library on its 2nd floor.
 -- For existing databases; the seed files already have this. Run it before rerunning seed_services.sql.
--- Safe to rerun: once the Library entry exists it changes nothing, so later admin page edits are kept.
+-- Safe to rerun: once the Library entry exists, only the floor correction below still applies, so other admin page edits are kept.
 -- spline_object_name stays 'building_library': it links the building to the 3D model and the walking routes.
 USE evsu_navigator;
 SET NAMES utf8mb4;
@@ -24,14 +24,14 @@ WHERE id = @library_building AND @first_run
     'Campus library with reading areas and a study room.'
   ));
 
--- The library's own desk, office and room move up with it.
+-- Only the Library is upstairs. The first version of this file moved these three to the 2nd floor too; put them back.
 UPDATE building_directory_offices
-SET floor = '2nd Floor'
-WHERE id IN ('lib-info-desk', 'lib-librarian') AND building_id = @library_building AND @first_run;
+SET floor = '1st Floor'
+WHERE id IN ('lib-info-desk', 'lib-librarian') AND building_id = @library_building AND floor = '2nd Floor';
 
 UPDATE building_directory_rooms
-SET floor = '2nd Floor'
-WHERE name = 'Electronic Room' AND building_id = @library_building AND @first_run;
+SET floor = '1st Floor'
+WHERE name = 'Electronic Room' AND building_id = @library_building AND floor = '2nd Floor';
 
 INSERT INTO building_directory_offices (id, building_id, name, floor, sort_order)
 SELECT 'lib-main', @library_building, 'Library', '2nd Floor', 0
@@ -40,7 +40,7 @@ WHERE @library_building IS NOT NULL AND @first_run;
 
 COMMIT;
 
--- Check: LGU Building, with every library entry on the 2nd Floor.
+-- Check: LGU Building, with the Library on the 2nd Floor and the other two offices on the 1st.
 SELECT b.name AS building, o.name AS office, o.floor
 FROM buildings AS b
 JOIN building_directory_offices AS o ON o.building_id = b.id
