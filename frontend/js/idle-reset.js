@@ -1,7 +1,3 @@
-/**
- * Idle watcher: calls onIdle() once after `seconds` without any touch, click, key or wheel.
- * main.js pauses it while the welcome screen is up (nobody is "using" the kiosk then).
- */
 export function startIdleWatcher({ seconds, onIdle }) {
   let timer = null;
   let paused = true;
@@ -11,13 +7,13 @@ export function startIdleWatcher({ seconds, onIdle }) {
     clearTimeout(timer);
     if (paused) return;
     timer = setTimeout(() => {
-      paused = true; // fire once; main.js calls resume() when the welcome closes
+      paused = true;
       onIdle();
     }, seconds * 1000);
   }
 
   function activity(event) {
-    if (event.type === 'pointermove') {          // mouse/pen moves fire constantly: check ~4x a second
+    if (event.type === 'pointermove') {
       const now = performance.now();
       if (now - lastMove < 250) return;
       lastMove = now;

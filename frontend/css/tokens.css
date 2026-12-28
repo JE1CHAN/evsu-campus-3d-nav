@@ -1,13 +1,3 @@
-/* =====================================================================
-   Design tokens: colours, type, spacing, motion.
-   Everything visual reads from these variables. Switch theme by changing
-   <html data-theme="light|dark">.
-   Colour roles follow the 60 / 30 / 10 rule:
-     60 %  main       --bg, --surface, --text        (page, map area, panels)
-     30 %  secondary  --secondary (maroon)           (rail, headings, chat header)
-     10 %  accent     --accent (gold)                (one main action, pins, focus, progress)
-   ===================================================================== */
-
 @font-face {
   font-family: "Source Serif 4";
   src: url("../vendor/fonts/source-serif-4-latin-wght-normal.woff2") format("woff2");
@@ -25,26 +15,22 @@
 
 :root,
 :root[data-theme="light"] {
-  /* main (60 %) */
   --bg: #faf7f2;
   --surface: #ffffff;
   --text: #1c1917;
   --text-muted: #57534e;
-  --line: #e4ddd2;           /* hairlines on controls and panels */
-  --track: #efe9df;          /* empty part of the progress bar */
+  --line: #e4ddd2;
+  --track: #efe9df;
 
-  /* secondary (30 %) */
-  --secondary: #a11729;      /* rail, chat header, welcome screen */
-  --on-secondary: #faf7f2;   /* text on maroon, 8.9:1 */
-  --secondary-ink: #a11729;  /* maroon used as text or icon colour on the page, 9:1 */
+  --secondary: #a11729;
+  --on-secondary: #faf7f2;
+  --secondary-ink: #a11729;
   --heading: #7b292b;
 
-  /* accent (10 %): fills, pins, outlines only; dark text on top */
   --accent: #f5c400;
-  --on-accent: #1c1917;      /* 10.6:1 on gold */
-  --focus-outer: #1c1917;    /* gold alone is only 1.5:1 on light, so the ring has a dark outer edge */
+  --on-accent: #1c1917;
+  --focus-outer: #1c1917;
 
-  /* 3D scene (read by the map in js/campus-viewer.js) */
   --scene-hemi: 1.7;
   --scene-sun: 1.6;
   --scene-ground-tint: #ffffff;
@@ -59,9 +45,9 @@
   --line: #23272e;
   --track: #262a31;
 
-  --secondary: #a11729;      /* still the rail and chat header colour */
+  --secondary: #a11729;
   --on-secondary: #ffffff;
-  --secondary-ink: #ff6b7d;  /* lighter tint for text and icons on dark: 6.7:1 */
+  --secondary-ink: #ff6b7d;
   --heading: #ffffff;
 
   --accent: #f5c400;
@@ -75,33 +61,29 @@
 }
 
 :root {
-  /* type: two families only */
   --font-head: "Source Serif 4", Georgia, "Times New Roman", serif;
-  --font-body: "Public Sans", system-ui, sans-serif;   /* same local files as the admin page, works offline */
+  --font-body: "Public Sans", system-ui, sans-serif;
 
-  --text-sm: 1rem;        /* 16px meta text */
-  --text-base: 1.125rem;  /* 18px body (kiosk minimum) */
-  --text-lg: 1.25rem;     /* 20px */
-  --text-xl: 1.5rem;      /* 24px */
-  --text-2xl: 2rem;       /* 32px panel headings */
+  --text-sm: 1rem;
+  --text-base: 1.125rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
   --text-welcome: clamp(2.25rem, 1rem + 4vw, 4.5rem);
 
-  /* spacing: 4px steps */
   --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
   --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
 
-  --radius: 12px;         /* rows and fields; buttons are full pills */
-  --radius-lg: 22px;      /* floating panels */
-  --red-fill: linear-gradient(170deg, #c02a3f, #a11729 55%, #8a1022);   /* selected item and main buttons */
+  --radius: 12px;
+  --radius-lg: 22px;
+  --red-fill: linear-gradient(170deg, #c02a3f, #a11729 55%, #8a1022);
   --gloss: inset 0 1px 0 rgb(255 255 255 / .22);
-  --shadow-float: 0 1px 2px rgb(28 25 23 / .08), 0 8px 24px rgb(28 25 23 / .14);   /* anything over the map */
-  --tap: 48px;            /* minimum touch target */
+  --shadow-float: 0 1px 2px rgb(28 25 23 / .08), 0 8px 24px rgb(28 25 23 / .14);
+  --tap: 48px;
 
-  /* layout */
   --rail-w: 272px;
   --panel-w: 480px;
 
-  /* motion scale (from transitions.dev) */
   --duration-stagger: 40ms;
   --duration-micro: 80ms;
   --duration-quick: 150ms;
@@ -115,10 +97,9 @@
   --blur-small: 2px;
   --blur-medium: 3px;
 
-  --hover-dur: 120ms;     /* list/button hover: 80 to 150ms */
-  --theme-dur: 150ms;     /* light/dark switch */
+  --hover-dur: 120ms;
+  --theme-dur: 150ms;
 
-  /* transition snippets: tunable variables */
   --stagger-dur: 700ms;
   --stagger-distance: 16px;
   --stagger-stagger: 160ms;

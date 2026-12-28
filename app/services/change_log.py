@@ -1,9 +1,3 @@
-"""Records who changed what on the admin page.
-
-Every ORM change made while an admin is signed in is written to admin_change_log in the same
-transaction, so a new admin endpoint is covered without extra code. Two things need `record()`:
-changes outside the database (Google Calendar) and password changes, whose values are never stored.
-"""
 import json
 from datetime import datetime, timezone
 from typing import Any
@@ -24,7 +18,6 @@ from app.models.entities import (
     ServiceGuide,
 )
 
-# model: (what staff call it, the column that names it, {column: label}). Other columns are not logged.
 _TRACKED: dict[type, tuple[str, str, dict[str, str]]] = {
     CampusEvent: ("event", "title", {
         "title": "Title", "category": "Type", "starts_at": "Starts", "ends_at": "Ends",
@@ -106,7 +99,6 @@ def _changes(session: Session, item: object, columns: dict[str, str], action: st
 
 def record(session: Session, action: str, item_type: str, item_name: str,
            changes: list[dict[str, str]] | None = None) -> None:
-    """Add an entry for the signed-in admin. The caller commits it together with the change."""
     admin = session.info["admin"]
     session.add(AdminChangeLog(
         created_at=datetime.now(timezone.utc).replace(tzinfo=None),
@@ -121,7 +113,7 @@ def record(session: Session, action: str, item_type: str, item_name: str,
 
 @event.listens_for(Session, "before_flush")
 def _log_changes(session: Session, *_: object) -> None:
-    if "admin" not in session.info:  # the public kiosk and background jobs
+    if "admin" not in session.info:
         return
     for action, items in (
         ("Added", list(session.new)), ("Edited", list(session.dirty)), ("Deleted", list(session.deleted)),

@@ -1,9 +1,3 @@
-"""SQLAlchemy ORM models — these mirror database/schema.sql table-for-table.
-
-models/  = how data is stored in MySQL   (SQLAlchemy)
-schemas/ = how data travels over the API (Pydantic)
-Keeping them separate means a DB change doesn't silently change your API.
-"""
 from datetime import datetime
 
 from sqlalchemy import (
@@ -84,7 +78,6 @@ class CampusOffice(Base):
     what_it_does: Mapped[str] = mapped_column(Text, nullable=False)
     hours_label: Mapped[str] = mapped_column(String(120), nullable=False)
     open_hour: Mapped[int] = mapped_column(Integer, nullable=False, default=8)
-    # 16.5 = 4:30 PM
     close_hour: Mapped[float] = mapped_column(
         Numeric(4, 2, asdecimal=False), nullable=False, default=17
     )
@@ -202,8 +195,6 @@ class Faculty(Base):
 class SearchLog(Base):
     __tablename__ = "search_logs"
 
-    # BigInteger in MySQL, plain Integer in SQLite (SQLite only auto-increments INTEGER keys;
-    # this lets the same model work in our unit tests).
     id: Mapped[int] = mapped_column(
         BigInteger().with_variant(Integer, "sqlite"), primary_key=True
     )
@@ -234,8 +225,6 @@ class AdminCredential(Base):
 
 
 class AdminAccount(Base):
-    """A person's own sign-in. The built-in "admin" is not here: see AdminCredential and .env."""
-
     __tablename__ = "admin_accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -244,7 +233,6 @@ class AdminAccount(Base):
     role: Mapped[str] = mapped_column(String(16), default="staff")
     password_hash: Mapped[str] = mapped_column(String(512))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Raised to sign the account out everywhere.
     auth_version: Mapped[int] = mapped_column(Integer, default=1)
 
 
@@ -252,8 +240,7 @@ class AdminChangeLog(Base):
     __tablename__ = "admin_change_log"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
-    # Copies, so an entry still reads right after the account or item changes.
+    created_at: Mapped[datetime] = mapped_column(DateTime)
     username: Mapped[str] = mapped_column(String(32), index=True)
     display_name: Mapped[str] = mapped_column(String(120))
     action: Mapped[str] = mapped_column(String(40))
@@ -263,20 +250,16 @@ class AdminChangeLog(Base):
 
 
 class AdminRecoveryEmail(Base):
-    """One row, set on the admin page. It replaces ADMIN_RECOVERY_EMAIL from .env."""
-
     __tablename__ = "admin_recovery_email"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254))
-    # Made with ADMIN_SECRET, so the server reset, which changes the secret, also drops this address.
     signature: Mapped[str] = mapped_column(String(64))
 
 
 class AdminPasswordReset(Base):
     __tablename__ = "admin_password_reset_tokens"
 
-    # Keep the legacy SQL column name while storing only the code HMAC, never plaintext.
     code_hash: Mapped[str] = mapped_column("token_hash", String(64), primary_key=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
     attempt_count: Mapped[int] = mapped_column(

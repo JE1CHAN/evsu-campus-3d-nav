@@ -1,4 +1,3 @@
-"""Send one-time admin password-reset codes through the configured SMTP server."""
 import logging
 import smtplib
 import ssl
@@ -10,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 class AdminRecoveryEmailError(Exception):
-    """Raised when password-recovery email is not configured or cannot be delivered."""
+    pass
 
 
 def recovery_email_configured(settings: Settings) -> bool:
@@ -38,7 +37,6 @@ def send_password_reset_email(settings: Settings, code: str) -> None:
 
 
 def send_recovery_email_changed(settings: Settings, username: str) -> None:
-    """Warn the old address, which `settings` must still hold."""
     _send(
         settings,
         "EVSU-OC admin recovery email changed",

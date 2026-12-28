@@ -1,13 +1,3 @@
-/**
- * Admin page. Talks only to /api/admin/* (cookie login, same origin).
- * Overview: what the kiosk shows now, built from the same endpoints as the other tabs.
- * Staff can: add / edit / hide / delete events; add / edit / delete rooms and MOVE a room or office
- * to another building; rename a building and edit its description; add / edit / delete services;
- * edit office hours and locations; edit the clearance guide.
- * Rooms, buildings, accounts and the change log are for the main admin only. The server enforces
- * this; here the buttons are only left out.
- * All text from the server goes in with textContent, never as HTML.
- */
 import { icon, hydrateIcons } from '../js/icons.js';
 import { isOfficeOpenNow } from '../js/services-directory.js';
 
@@ -16,7 +6,6 @@ const root = document.documentElement;
 const cssMs = (name, fallback) => parseFloat(getComputedStyle(root).getPropertyValue(name)) || fallback;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// Follow the computer's light / dark setting until someone picks a theme on this computer.
 const THEME_KEY = 'evsu-admin-theme';
 const dark = matchMedia('(prefers-color-scheme: dark)');
 const themeButtons = document.querySelectorAll('[data-theme-choice]');
@@ -26,12 +15,12 @@ function setTheme(theme) {
 }
 function syncTheme() {
   let saved = null;
-  try { saved = localStorage.getItem(THEME_KEY); } catch { /* storage blocked: follow the computer */ }
+  try { saved = localStorage.getItem(THEME_KEY); } catch { }
   setTheme(saved === 'dark' || saved === 'light' ? saved : dark.matches ? 'dark' : 'light');
 }
 themeButtons.forEach((b) => b.addEventListener('click', () => {
   setTheme(b.dataset.themeChoice);
-  try { localStorage.setItem(THEME_KEY, b.dataset.themeChoice); } catch { /* applies until reload */ }
+  try { localStorage.setItem(THEME_KEY, b.dataset.themeChoice); } catch { }
 }));
 syncTheme(); dark.addEventListener('change', syncTheme);
 hydrateIcons();
@@ -82,7 +71,6 @@ function deleteButton(name, onClick) {
   return b;
 }
 
-// --- API ------------------------------------------------------------------------------------
 class ApiError extends Error {
   constructor(status, message, field) { super(message); this.status = status; this.field = field; }
 }
@@ -102,7 +90,7 @@ async function api(method, path, body) {
   if (response.ok) return data;
   if (response.status === 401 && path !== '/login') { showExpired(); throw new ApiError(401, 'Please sign in again.'); }
   const d = data.detail;
-  if (Array.isArray(d)) {                       // FastAPI validation error
+  if (Array.isArray(d)) {
     const first = d[0] ?? {};
     throw new ApiError(422, String(first.msg ?? 'Check the form.').replace(/^Value error, /, ''), first.loc?.at(-1) ?? null);
   }
@@ -110,7 +98,6 @@ async function api(method, path, body) {
   throw new ApiError(response.status, typeof d === 'string' ? d : 'Something went wrong. Try again.');
 }
 
-// --- toast (transitions.dev: toast) ----------------------------------------------------------
 const toastEl = $('#toast');
 let toastTimer = null;
 function toast(message, kind = 'ok') {
@@ -139,7 +126,6 @@ function clearFeedback(element) {
   element.hidden = true;
 }
 
-// --- field error shake (transitions.dev: error state shake) ----------------------------------
 function showFieldError(wrap, message) {
   const box = wrap.querySelector('.t-input');
   const msg = wrap.querySelector('.t-error-msg');
@@ -149,7 +135,7 @@ function showFieldError(wrap, message) {
   const shakeMs = cssMs('--shake-dur-a', 80) * 2 + cssMs('--shake-dur-b', 60) * 2;
   setTimeout(() => box.classList.remove('is-shaking'), shakeMs + 20);
   clearTimeout(wrap._revert);
-  wrap._revert = setTimeout(() => clearFieldError(wrap), shakeMs + cssMs('--revert-hold', 3000) + 3000); // stays long enough to read
+  wrap._revert = setTimeout(() => clearFieldError(wrap), shakeMs + cssMs('--revert-hold', 3000) + 3000);
   wrap.querySelector('input, select, textarea')?.focus({ preventScroll: false });
 }
 function clearFieldError(wrap) {
@@ -157,12 +143,11 @@ function clearFieldError(wrap) {
   wrap.classList.remove('is-error'); wrap.querySelector('.t-input')?.classList.remove('is-error');
 }
 
-// --- dialog (transitions.dev: modal) ---------------------------------------------------------
 const dialog = $('#dialog');
 const dialogForm = $('#dialog-form');
-let dialogDone = null;                         // resolves the open dialog's promise
+let dialogDone = null;
 let dialogSubmit = null;
-let dialogParked = false;                      // a form waiting for the user to sign in again
+let dialogParked = false;
 
 function openDialog() {
   dialog.classList.remove('is-closing');
@@ -175,10 +160,9 @@ function closeDialog(result = null) {
   const finish = () => { dialog.classList.remove('is-closing'); dialog.close(); dialogDone?.(result); dialogDone = null; dialogSubmit = null; };
   if (reduced()) finish(); else setTimeout(finish, cssMs('--modal-close-dur', 150));
 }
-dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeDialog(null); });   // Esc
+dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeDialog(null); });
 $('#dialog-cancel').addEventListener('click', () => closeDialog(null));
 
-/** Build a field. def: {name,label,type,options,hint,readonly,value,required} */
 function buildField(def) {
   if (def.type === 'checkbox') {
     const label = el('label', 'check');
@@ -229,12 +213,6 @@ function buildField(def) {
   return { wrap, input, get: () => input.value, hintEl: wrap.querySelector('.field__hint') };
 }
 
-/**
- * Form dialog. `fields` = defs, `submit(values)` does the API call and may throw ApiError.
- * A server error with a field name shakes that field; others show above the buttons, because the
- * open dialog covers the toast. If the session has expired, the form comes back after sign-in.
- * Resolves true when saved, null when cancelled.
- */
 function formDialog({ title, fields, okLabel = 'Save', validate, submit, onBuilt, danger }) {
   $('#dialog-title').textContent = title;
   const body = $('#dialog-body'); body.replaceChildren();
@@ -276,11 +254,10 @@ function confirmDialog({ title, text, okLabel }) {
   clearFeedback($('#dialog-status'));
   dialogSubmit = () => closeDialog(true);
   openDialog();
-  $('#dialog-cancel').focus();                   // the safe choice is focused first
+  $('#dialog-cancel').focus();
   return new Promise((resolve) => { dialogDone = resolve; });
 }
 
-// --- formatting -----------------------------------------------------------------------------
 const fmtDate = new Intl.DateTimeFormat('en-PH', {
   weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
 });
@@ -301,7 +278,6 @@ const asDate = (iso) => {
   const zoned = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}+08:00`;
   return new Date(zoned);
 };
-/** [date, time] of an event, for two lines in a table cell. */
 function when(e) {
   const start = asDate(e.starts_at); const day = fmtDate.format(start);
   let time = fmtTime.format(start);
@@ -324,13 +300,12 @@ const toInput = (iso) => {
 };
 const manilaTimestamp = (value) => new Date(`${value}:00+08:00`).getTime();
 
-// --- views ---------------------------------------------------------------------------------
 const view = $('#view');
 let current = 'overview';
-let me = null;                                 // {username, display_name, role} of who is signed in
+let me = null;
 const isMain = () => me?.role === 'main_admin';
 const roleName = (role) => (role === 'main_admin' ? 'Main admin' : 'Staff');
-let showRun = 0;                               // only the newest show() may draw
+let showRun = 0;
 let buildingsCache = [];
 let serviceOfficeId = null;
 let serviceSection = 'offices';
@@ -371,7 +346,6 @@ function skeleton() {
   return box;
 }
 
-/** Two stacked lines in a table cell; the second one is muted. */
 function lines(first, second) {
   const box = el('div'); box.append(el('span', 'cell-main', first));
   if (second) box.append(el('span', 'cell-sub', second));
@@ -383,11 +357,7 @@ function named(iconName, first, second) {
 }
 const status = (kind, text) => el('span', `status status--${kind}`, text);
 
-const searches = {};                           // what was typed in each table's search box, kept after a save
-/**
- * A card with a table. `row(item)` returns one string or element per column; the last one holds the
- * buttons. The roles are written out because on a phone CSS turns the rows into blocks.
- */
+const searches = {};
 function tableCard({ title, columns, items, row, side = [], empty }) {
   const card = el('section', 'card'); const head = el('div', 'card__head');
   const heading = el('h2', undefined, title); heading.append(el('span', 'count', String(items.length)));
@@ -430,7 +400,6 @@ function tableCard({ title, columns, items, row, side = [], empty }) {
   return card;
 }
 
-/** A pill with two or more choices, such as Rooms / Offices. */
 function segments(label, options, selected, choose) {
   const box = el('div', 'segments'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
   for (const [value, text] of options) {
@@ -445,7 +414,6 @@ function segments(label, options, selected, choose) {
 const views = {
   overview: viewOverview, events: viewEvents, rooms: viewRooms, buildings: viewBuildings, services: viewServices, accounts: viewAccounts,
 };
-/** Load a tab and draw it. Reloading the tab you are on keeps the old content until the new one is ready. */
 async function show(name) {
   const run = ++showRun;
   if (name !== 'rooms') directoryStaffOfficeId = null;
@@ -465,7 +433,6 @@ async function show(name) {
   }
 }
 
-// ---- Overview ----
 const manilaHour = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Manila' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function openDirectory(section, buildingId = '') {
@@ -474,7 +441,7 @@ function openDirectory(section, buildingId = '') {
 
 async function viewOverview() {
   const [eventData, rooms, offices, services] = await Promise.all([
-    loadEvents().catch((error) => { if (error.status === 401) throw error; return { error }; }),   // a broken calendar must not hide the rest
+    loadEvents().catch((error) => { if (error.status === 401) throw error; return { error }; }),
     api('GET', '/directory/rooms'), api('GET', '/directory/offices'), api('GET', '/services'),
   ]);
   const hour = Number(manilaHour.format(new Date()));
@@ -537,7 +504,6 @@ function totals(eventData, rooms, offices, services) {
   return box;
 }
 
-/** The bars show the buildings with the most entries; the coverage card names the ones with none. */
 function directoryCards(rooms, offices) {
   const counted = buildingsCache.map((b) => ({
     ...b,
@@ -591,13 +557,12 @@ function upcomingCard(data) {
     side: addEventButton(data),
     empty: emptyState(data.isConnectedFeed ? 'No upcoming events in the connected calendar.' : 'No upcoming events. Add one and it shows on the kiosk right away.'),
     columns: ['Event', 'When', 'Place', 'Status'],
-    row: (e) => eventCells(e).filter((_, i) => i !== 3),   // no room for the organizer here
+    row: (e) => eventCells(e).filter((_, i) => i !== 3),
   });
   card.classList.add('overview__wide');
   return card;
 }
 
-// ---- Events ----
 async function loadEvents() {
   const response = await fetch('/api/events');
   if (!response.ok) throw new Error(`Could not load the active events feed (${response.status}).`);
@@ -755,7 +720,6 @@ async function editEvent(e, createGoogleEvent = false) {
   }
 }
 
-// ---- Rooms & offices ----
 let roomFilter = '';
 let directorySection = 'rooms';
 let directoryStaffOfficeId = null;
@@ -1043,7 +1007,6 @@ async function editDirectoryStaff(office, member) {
   }
 }
 
-// ---- Buildings ----
 async function viewBuildings() {
   return [
     pageHead('Buildings', isMain()
@@ -1079,7 +1042,6 @@ async function editBuilding(b) {
   if (saved) { toast('Building saved.'); show('buildings'); }
 }
 
-// ---- Services & requirements ----
 const serviceSectionTabs = () => segments('Services', [['offices', 'Offices & services'], ['guide', 'Clearance guide']], serviceSection, (section) => {
   serviceSection = section; show('services');
 });
@@ -1231,7 +1193,6 @@ async function editService(office, service) {
   if (saved) { toast(service ? 'Service saved.' : 'Service added.'); show('services'); }
 }
 
-// ---- Office hours & location ----
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((label, i) => ({ value: i + 1, label }));
 function clock(hour) {
   const minutes = Math.round((hour % 1) * 60);
@@ -1270,7 +1231,6 @@ async function editOfficeHours(office) {
   if (saved) { toast('Hours and location saved.'); show('services'); }
 }
 
-// ---- Clearance guide ----
 async function viewGuides() {
   const [guides, offices] = await Promise.all([api('GET', '/services/guides'), api('GET', '/services')]);
   const nodes = [
@@ -1311,7 +1271,7 @@ function guideStep(guide, offices, step, index) {
   const label = `step ${index + 1}, ${step.title}`;
   const actions = el('div', 'row__actions');
   actions.append(editButton(label, () => editGuideStep(guide, offices, index)));
-  if (guide.steps.length > 1) {                  // a guide needs at least one step
+  if (guide.steps.length > 1) {
     actions.append(deleteButton(label, async () => {
       if (!await confirmDialog({
         title: 'Delete this step?',
@@ -1381,7 +1341,6 @@ async function editGuideStep(guide, offices, index) {
   if (saved) { toast(step ? 'Step saved.' : 'Step added.'); show('services'); }
 }
 
-// ---- Accounts and change log (main admin) ----
 let accountSection = 'accounts';
 let logUsername = '';
 const accountSectionTabs = () => segments('Accounts', [['accounts', 'Accounts'], ['log', 'Change log']], accountSection, (section) => {
@@ -1500,7 +1459,7 @@ async function editRecoveryEmail() {
   if (saved) toast('Recovery email saved.');
 }
 
-const LOG_PAGE = 100;                          // the server sends this many entries at a time
+const LOG_PAGE = 100;
 async function viewLog(entries = []) {
   const query = new URLSearchParams();
   if (logUsername) query.set('username', logUsername);
@@ -1527,7 +1486,7 @@ async function viewLog(entries = []) {
     const more = withIcon('chevron-down', 'Show older changes'); more.id = 'log-more';
     more.addEventListener('click', async () => {
       more.disabled = true;
-      const run = showRun;                     // another tab may be opened meanwhile
+      const run = showRun;
       try { const next = await viewLog(all); if (run === showRun) mount(...next); }
       catch (error) { more.disabled = false; toast(error.message, 'error'); }
     });
@@ -1547,7 +1506,6 @@ function logCells(entry) {
     for (const change of entry.changes) {
       const group = el('div'); group.append(el('dt', undefined, change.field));
       for (const [word, text] of [['Before: ', change.from], ['After: ', change.to]]) {
-        // An added item has no "before" and a deleted one no "after".
         if (!text && entry.action !== 'Edited') continue;
         const dd = el('dd'); dd.append(el('span', undefined, word), text || '(empty)'); group.append(dd);
       }
@@ -1579,12 +1537,10 @@ $('#own-password').addEventListener('click', async () => {
   if (saved) toast('Password changed.');
 });
 
-// --- campus clock ----------------------------------------------------------------------------
 const clockFormat = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 const tick = () => { $('#clock-time').textContent = clockFormat.format(new Date()); };
 tick(); setInterval(tick, 15000);
 
-// --- tabs (arrow keys move between tabs) -----------------------------------------------------
 const tabs = [...document.querySelectorAll('.tab')];
 tabs.forEach((tab, i) => {
   tab.addEventListener('click', () => show(tab.dataset.view));
@@ -1599,7 +1555,6 @@ tabs.forEach((tab, i) => {
   });
 });
 
-// --- sign in / out ---------------------------------------------------------------------------
 const loginBox = $('#login'); const shell = $('#shell');
 const loginMascot = $('#login-mascot');
 const authForms = {
@@ -1647,7 +1602,7 @@ function showReset(email) {
   $('#reset-code').focus();
 }
 async function showApp(admin) {
-  if (me && me.username !== admin.username) {  // someone else signed in on this page: start clean
+  if (me && me.username !== admin.username) {
     current = 'overview'; view.replaceChildren(); logUsername = '';
     if (dialogParked) { dialogParked = false; dialogDone?.(null); dialogDone = null; dialogSubmit = null; }
   }
@@ -1735,7 +1690,6 @@ $('#logout').addEventListener('click', async () => {
   catch (error) { toast(error.message, 'error'); }
 });
 
-/** Every new visit asks for the password. Only a page refresh keeps the sign-in. */
 async function start(keepSignIn) {
   try {
     if (!keepSignIn) await api('POST', '/logout');
@@ -1743,7 +1697,6 @@ async function start(keepSignIn) {
   } catch (error) { if (error.status !== 401) showLogin(error.status === 503); }
 }
 start(performance.getEntriesByType('navigation')[0]?.type === 'reload');
-// The Back button can bring this page back as it was left, without running the line above.
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) { showExpired(); start(false); }
 });

@@ -196,10 +196,6 @@ function renderRoomsList(rooms) {
   `;
 }
 
-/**
- * Renders box-free Offices (with per-office Faculty & Staff disclosure)
- * and Rooms inside building-panel.js.
- */
 export function renderBuildingDirectorySections(
   containerEl,
   directoryOffices = [],
@@ -256,7 +252,6 @@ export function renderBuildingDirectorySections(
     }
   `;
 
-  // Single delegated handler keeps transitions smooth without tearing down the DOM
   containerEl.onclick = (e) => {
     const profileTrigger = e.target.closest('[data-faculty-profile]');
     if (profileTrigger) {

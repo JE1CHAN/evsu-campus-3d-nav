@@ -1,14 +1,3 @@
-/**
- * Page entry point: creates the parts and connects them.
- *
- *   welcome --closes--> map intro --1.5 s--> AGILA greets
- *   rail / map tap / AGILA "Show on map" --> info panel --> map highlight + pin
- *   search bar --> info panel, Services or Events
- *   no input for 90 s --> idle reset --> welcome again
- *
- * The map module is loaded with import() so that a browser without WebGL shows the
- * "Map couldn't load" message while the rail, lists and chat keep working.
- */
 import { config } from './config.js';
 import { hydrateIcons } from './icons.js';
 import { initTheme, readSceneTokens } from './theme.js';
@@ -29,9 +18,9 @@ const $ = (selector) => document.querySelector(selector);
 hydrateIcons();
 lockKiosk({ canvas: $('#campus-canvas'), enabled: !config.dev });
 
-let viewer = null;          // the map, once it has loaded
+let viewer = null;
 let mapLoaded = false;
-let introPending = true;    // play the camera intro the next time the welcome closes
+let introPending = true;
 let greetTimer = null;
 let chat = null;
 let eventsBulletin = null;
@@ -54,7 +43,7 @@ async function updateRouteStatus(route) {
   currentRoute = route;
   if (!route) { routeStatus.hidden = true; return; }
   const name = await panel.buildingName(route.objectName).catch(() => null) ?? formatRouteName(route.objectName);
-  if (route !== currentRoute) return;   // cleared or changed while the name was loading
+  if (route !== currentRoute) return;
   routeStatus.hidden = false;
   routeStatus.dataset.state = route.available ? 'ready' : 'unavailable';
   routeCopy.textContent = route.available
@@ -62,7 +51,6 @@ async function updateRouteStatus(route) {
     : `No mapped walkway to ${name} yet.`;
 }
 
-// --- parts ---------------------------------------------------------------------------------
 const theme = initTheme({
   button: $('#theme-toggle'), icons: $('#theme-icons'), label: $('#theme-label'), state: $('#theme-state'),
   onChange: () => viewer?.applyTheme(readSceneTokens()),
@@ -132,7 +120,7 @@ chat = createChat({
   sendMessage,
   getBuildingId: () => panel.currentBuildingId(),
   onShowOnMap(target) {
-    if (window.innerWidth <= 800) chat.close();   // on phones the chat would cover the map
+    if (window.innerWidth <= 800) chat.close();
     panel.selectBuilding(target.object_name);
   },
   onOpenChange: (open) => {
@@ -219,7 +207,7 @@ const search = createCampusSearch({
   findEvents: (query) => eventsBulletin?.find(query) ?? [],
   onOpen() {
     clearTimeout(greetTimer);
-    if (window.innerWidth <= 800) chat.close();   // on phones the chat would cover the results
+    if (window.innerWidth <= 800) chat.close();
   },
   onPick(item) {
     if (item.event) eventsBulletin?.open();
@@ -242,7 +230,7 @@ const welcome = createWelcome({
   onDismiss() {
     idle.resume();
     maybePlayIntro();
-    setTimeout(() => { if (!welcome.isVisible()) setWelcomePose('welcome'); }, 800);   // after the fade-out
+    setTimeout(() => { if (!welcome.isVisible()) setWelcomePose('welcome'); }, 800);
     clearTimeout(greetTimer);
     greetTimer = setTimeout(() => { chat.open(); chat.greet(); }, config.chatGreetingDelayMs);
   },
@@ -256,7 +244,6 @@ const loader = createMapLoader({
 
 const idle = startIdleWatcher({ seconds: config.idleSeconds, onIdle: resetKiosk });
 
-// --- map ----------------------------------------------------------------------------------
 function updateInset() {
   if (!viewer) return;
   const el = $('#info-panel');
@@ -304,8 +291,6 @@ $('#reset-view').addEventListener('click', () => {
   viewer?.resetView();
 });
 
-// --- idle reset ---------------------------------------------------------------------------
-/** The welcome shows AGILA waving; after an idle reset he is asleep on his branch. */
 function setWelcomePose(name) {
   const img = $('.welcome__mascot');
   img.src = config.poses[name];
@@ -330,13 +315,11 @@ function resetKiosk() {
   welcome.show({ waitForTap: config.welcomeWaitsForTapAfterIdle });
 }
 
-// Which input was used last: CSS shows the map's focus ring only after the Tab key.
 document.addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = ''; }, true);
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Tab') delete document.documentElement.dataset.pointer;
 }, true);
 
-// --- keyboard -----------------------------------------------------------------------------
 document.addEventListener('keydown', (event) => {
   const typing = event.target.closest?.('input, textarea');
   if (event.key === 'Escape') {
@@ -347,15 +330,13 @@ document.addEventListener('keydown', (event) => {
     else if (panel.isOpen()) panel.close();
   } else if (event.key === '/' && !typing && !welcome.isVisible()) {
     event.preventDefault();
-    eventsBulletin?.close({ restoreFocus: false });   // these two cover the search bar
+    eventsBulletin?.close({ restoreFocus: false });
     servicesDirectory?.close();
     search.focus();
   }
 });
 
-// --- start --------------------------------------------------------------------------------
-// Load every pose now, so a picture never pops in late (the kiosk may be on a slow connection).
 for (const src of Object.values(config.poses)) new Image().src = src;
 
-welcome.show();     // the welcome plays while the map downloads behind it
+welcome.show();
 loadMap();

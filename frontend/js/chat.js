@@ -1,14 +1,9 @@
-/**
- * AGILA chat widget (UI only). Messages go through chat-service.js; this file never calls an AI.
- * Motion: panel-slide open/close, icon swap on the toggle, a typing indicator before each
- * answer, and AGILA's words fading in one by one. All of it is instant with reduced motion.
- */
 import { config, prefersReducedMotion } from './config.js';
 import { icon } from './icons.js';
 import { getTrendingQuestions } from './faq-service.js';
 
 const MIN_TYPING_MS = 600;
-const STREAM_BUDGET_MS = 2500;   // a long answer still finishes revealing within this
+const STREAM_BUDGET_MS = 2500;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -29,11 +24,11 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
   let isOpen = false;
   let greeted = false;
   let pending = false;
-  let session = 0;                 // bumped by reset() so old answers are thrown away
+  let session = 0;
   let trendingQuestions = [];
   let trendingQuestionsFailed = false;
 
-  let follow = true;               // false while the greeting shows, so its picture and first line stay in view
+  let follow = true;
   const scrollToEnd = () => { if (follow) log.scrollTop = log.scrollHeight; };
 
   function setOpen(open) {
@@ -48,7 +43,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     if (open) scrollToEnd();
   }
 
-  // --- messages --------------------------------------------------------------------------
   function addUser(text) {
     const message = document.createElement('div');
     message.className = 'msg msg--user';
@@ -57,19 +51,15 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     scrollToEnd();
   }
 
-  /**
-   * AGILA's picture beside a message: two <img> slots in one spot (transitions.dev "icon swap").
-   * It fades/scales in when the message appears, and swapPose() cross-fades to a new pose.
-   */
   function makeAvatar(pose) {
     const wrap = document.createElement('span');
     wrap.className = 'msg__avatar t-icon-swap';
-    wrap.dataset.state = 'b';                       // start on the empty slot, then swap to 'a' = fade in
+    wrap.dataset.state = 'b';
     for (const slot of ['a', 'b']) {
       const img = new Image();
       img.className = 't-icon';
       img.dataset.iconSlot = slot;
-      img.alt = '';                                  // decorative: the message text carries the meaning
+      img.alt = '';
       img.decoding = 'async';
       wrap.append(img);
     }
@@ -84,7 +74,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     wrap.dataset.state = next;
   }
 
-  /** A bot message that shows the thinking pose and three dots until the answer is ready. */
   function addTyping() {
     const message = document.createElement('div');
     message.className = 'msg msg--bot';
@@ -97,7 +86,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     return message;
   }
 
-  /** Reveal the words one by one (transitions.dev "streaming text"). */
   async function stream(target, text, token) {
     if (prefersReducedMotion()) { target.textContent = text; return; }
     const words = text.split(/\s+/).filter(Boolean);
@@ -179,7 +167,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     }
   }
 
-  /** Fill the typing message with the answer: new pose (cross-fade), dots replaced by the words. */
   async function addBot(text, { message, pose, showOnMap = null, withChips = false, token }) {
     swapPose(message.querySelector('.msg__avatar'), pose);
     const body = message.querySelector('.msg__body');
@@ -208,7 +195,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     log.querySelectorAll('.chips').forEach((node) => node.remove());
   }
 
-  // --- flow ------------------------------------------------------------------------------
   async function greet() {
     if (greeted) return;
     greeted = true;
@@ -245,7 +231,7 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
       console.error(error);
       await wait(MIN_TYPING_MS);
     }
-    if (token !== session) return;       // the kiosk was reset while we waited
+    if (token !== session) return;
 
     pending = false;
     sendButton.disabled = false;
@@ -253,7 +239,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
       reply?.text ?? 'Sorry, I could not answer just now. Please try again in a moment.',
     );
     history.push({ role: 'bot', text: answer });
-    // No match on the server (no sources, nothing to show): offer the suggestions again.
     const noMatch = !reply || (!reply.showOnMap && reply.sources.length === 0);
     const trendingRequest = loadTrendingQuestions();
     const { poses } = config;
@@ -277,7 +262,6 @@ export function createChat({ toggle, toggleIcons, toggleLabel, panel, closeButto
     isOpen: () => isOpen,
     greet,
     send,
-    /** Idle reset: close, forget the conversation, and be ready to greet again. */
     reset() {
       session++;
       pending = false;

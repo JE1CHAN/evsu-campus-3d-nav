@@ -1,9 +1,3 @@
-/**
- * The search bar over the map: one box for buildings, rooms, offices, staff, services and events.
- *
- * Typing -> GET /api/search?q=... (same matching as AGILA, but no AI) + the loaded events -> rows.
- * Database text is only ever inserted with textContent, never as HTML.
- */
 import { icon } from './icons.js';
 
 const TYPES = {
@@ -18,7 +12,7 @@ const TYPES = {
   event: ['Event', 'calendar-days'],
   announcement: ['Announcement', 'calendar-days'],
 };
-const MIN_LENGTH = 2;            // same minimum as the API
+const MIN_LENGTH = 2;
 const TYPING_PAUSE_MS = 200;
 
 export function createCampusSearch({
@@ -27,7 +21,7 @@ export function createCampusSearch({
 }) {
   let timer = null;
   let request = null;
-  let items = [];                // what the list shows; empty while a new search is running
+  let items = [];
 
   const query = () => input.value.trim();
 
@@ -41,8 +35,8 @@ export function createCampusSearch({
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'row';
-    button.disabled = !item.object_name && !item.slug && !item.event;   // nowhere to go: text only
-    button.innerHTML = icon(iconName);                    // static string from icons.js
+    button.disabled = !item.object_name && !item.slug && !item.event;
+    button.innerHTML = icon(iconName);
     const copy = document.createElement('span');
     const title = document.createElement('span');
     title.textContent = item.title;
@@ -91,7 +85,7 @@ export function createCampusSearch({
     items = [];
     clearButton.hidden = !input.value;
     if (query().length < MIN_LENGTH) { setOpen(false); return; }
-    status.textContent = 'Searching…';     // the old rows stay until the new ones arrive
+    status.textContent = 'Searching…';
     askButton.hidden = true;
     setOpen(true);
     timer = setTimeout(run, TYPING_PAUSE_MS);
@@ -99,7 +93,7 @@ export function createCampusSearch({
 
   function pick(item) {
     setOpen(false);
-    input.blur();                          // puts the on-screen keyboard away
+    input.blur();
     onPick(item);
   }
 

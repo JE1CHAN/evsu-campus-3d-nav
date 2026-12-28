@@ -91,7 +91,7 @@ html[data-theme="dark"] .bulletin-panel {
 }
 
 .bulletin-refresh-btn {
-  margin-right: calc(var(--s4) * -1);   /* its words line up with the edge above */
+  margin-right: calc(var(--s4) * -1);
   padding: 0 var(--s4);
   background: transparent;
 }

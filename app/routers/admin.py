@@ -1,4 +1,3 @@
-"""Staff API for editing events, directory rooms, buildings, and campus services."""
 import hmac
 import json
 import logging
@@ -79,10 +78,9 @@ _RESET_CODE_TTL_MINUTES = 10
 _RESET_CODE_MAX_ATTEMPTS = 5
 _DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 _GUIDE_STEPS = TypeAdapter(list[GuideStepAdmin])
-_TEXT_COLUMN_BYTES = 65_535  # MySQL TEXT
+_TEXT_COLUMN_BYTES = 65_535
 router = APIRouter(prefix="/admin", tags=["admin"])
 guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
-# Accounts, the change log, and the map's own data (buildings and rooms).
 main_only = APIRouter(dependencies=[Depends(auth.require_main_admin)])
 _LOG_PAGE = 100
 
@@ -129,7 +127,6 @@ def _clock(hour: float) -> str:
 
 
 def _day_label(days: list[int]) -> str:
-    """[1,2,3,4,5] -> "Mon–Fri"; [1,3,6,7] -> "Mon, Wed, Sat, Sun"."""
     runs: list[list[int]] = []
     for day in days:
         if runs and day == runs[-1][-1] + 1:
@@ -145,7 +142,6 @@ def _day_label(days: list[int]) -> str:
 
 
 def _hours_label(body: OfficeHoursIn) -> str:
-    """Built from the same values as the kiosk's open/closed badge, so the two always agree."""
     label = f"{_day_label(body.open_days)} · {_clock(body.open_hour)} – {_clock(body.close_hour)}"
     return f"{label} ({body.hours_note})" if body.hours_note else label
 
@@ -194,7 +190,7 @@ def edit_office_hours(
     office.hours_label = _hours_label(body)
     db.flush()
     db.refresh(office)
-    if office.close_hour != body.close_hour:  # an old whole-number column rounds 4:30 PM to 5
+    if office.close_hour != body.close_hour:
         db.rollback()
         raise problem(
             409,
@@ -237,7 +233,6 @@ def edit_guide(
     known_offices = set(db.scalars(select(CampusOffice.slug)))
     if any(step.office_slug not in known_offices for step in body.steps):
         raise problem(422, "That office no longer exists. Choose another.", "office_slug")
-    # Not ASCII-escaped: AGILA searches this text, and "ñ" must stay readable.
     steps_json = json.dumps(
         [{"step": number, **step.model_dump()} for number, step in enumerate(body.steps, 1)],
         ensure_ascii=False,
@@ -311,7 +306,6 @@ def delete_admin_service(service_id: int, db: Session = Depends(get_db)) -> None
 def _set_session(
     request: Request, response: Response, settings: Settings, admin: auth.Admin
 ) -> None:
-    # No max_age: the browser drops the cookie when it closes. The token still expires by itself.
     response.set_cookie(
         auth.COOKIE,
         auth.make_token(settings, auth_version=admin.auth_version, account_id=admin.id),
@@ -339,7 +333,7 @@ def login(
     if auth.too_many_fails(ip):
         raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "password")
     username = body.username.strip().lower()
-    account = auth.load_account(db, username)  # also for "admin": reports a database not yet updated
+    account = auth.load_account(db, username)
     if username == auth.BUILT_IN_USERNAME:
         stored_hash = credential.password_hash if credential else None
         correct = auth.password_ok(settings, body.password, stored_hash)
@@ -361,7 +355,6 @@ def login(
 
 
 def _need_secret(settings: Settings) -> None:
-    # Without it, cookies are signed with the main password, which staff could then guess offline.
     if not settings.admin_secret:
         raise problem(409, "Set ADMIN_SECRET in .env on the server and restart it first.")
 
@@ -410,7 +403,6 @@ def forgot_password(
             )
         )
         db.commit()
-        # Sent after the reply, so neither an error nor a delay reveals that the address matched.
         background.add_task(_send_reset_email, settings, code)
 
     return {
@@ -468,7 +460,6 @@ def reset_password(
 
 
 def _save_built_in_password(db: Session, password: str) -> AdminCredential:
-    """Replaces ADMIN_PASSWORD from .env, and signs out every built-in admin session."""
     credential = db.scalar(
         select(AdminCredential)
         .where(AdminCredential.id == 1)
@@ -535,7 +526,7 @@ def change_own_password(
         admin = auth.built_in_admin(_save_built_in_password(db, body.new_password))
     change_log.record(db, "Changed own password", "account", admin.username)
     db.commit()
-    _set_session(request, response, settings, admin)  # stay signed in here, signed out elsewhere
+    _set_session(request, response, settings, admin)
 
 
 @main_only.get("/accounts", response_model=list[AccountOut])
@@ -585,7 +576,7 @@ def edit_account(
     for key, value in body.model_dump(exclude_none=True).items():
         setattr(account, key, value)
     if body.is_active is False:
-        account.auth_version += 1  # turning it on again must not revive an old sign-in
+        account.auth_version += 1
     db.commit()
     return account
 
@@ -634,7 +625,7 @@ def change_recovery_email(
     db.merge(AdminRecoveryEmail(
         id=1, email=body.email, signature=auth.recovery_email_signature(settings, body.email)
     ))
-    db.execute(delete(AdminPasswordReset))  # a code already sent to the old address must stop working
+    db.execute(delete(AdminPasswordReset))
     change_log.record(db, "Changed recovery email", "account", auth.BUILT_IN_USERNAME, [
         {"field": "Recovery email", "from": current.admin_recovery_email, "to": body.email}
     ])
@@ -654,7 +645,6 @@ def _warn_old_address(settings: Settings, username: str) -> None:
 def list_changes(
     username: str | None = None, before: int | None = None, db: Session = Depends(get_db)
 ) -> list[AdminChangeLog]:
-    """Newest first, 100 at a time. `before` is the id of the oldest entry already shown."""
     statement = select(AdminChangeLog).order_by(AdminChangeLog.id.desc()).limit(_LOG_PAGE)
     if username is not None:
         statement = statement.where(AdminChangeLog.username == username)
@@ -1054,7 +1044,6 @@ def delete_event(event_id: int, db: Session = Depends(get_db)) -> None:
 
 
 def _google_changes(body: EventIn) -> list[dict[str, str]]:
-    """The values sent. The old ones are only in Google Calendar."""
     values = {
         "Starts": body.starts_at.strftime("%b %d, %Y %I:%M %p"),
         "Ends": body.ends_at.strftime("%b %d, %Y %I:%M %p") if body.ends_at else "",
@@ -1084,7 +1073,7 @@ def add_google_calendar_event(
             )
         body = body.model_copy(update={"location_text": location})
     change_log.record(db, "Added", "Google Calendar event", body.title, _google_changes(body))
-    db.flush()  # a log that cannot be written must stop the change; Google cannot be rolled back
+    db.flush()
     try:
         google_calendar.create_event(settings, body)
     except GoogleCalendarWriteError as exc:
@@ -1118,7 +1107,6 @@ def delete_google_calendar_event(
     db: Session = Depends(get_db),
 ) -> None:
     google_id = _google_event_id(event_id, settings)
-    # shortcut: only the id is known here; read the event from Google first to log its title.
     change_log.record(db, "Deleted", "Google Calendar event", f"ID {google_id}")
     db.flush()
     try:

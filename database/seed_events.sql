@@ -1,9 +1,3 @@
--- =====================================================================
--- Tentative sample bulletin entries.
--- Safe to rerun; building links resolve by name instead of assuming IDs.
--- Run after schema.sql and after seeding the buildings table:
---   mysql -u root -p evsu_navigator < database/seed_events.sql
--- =====================================================================
 USE evsu_navigator;
 
 INSERT INTO events (
@@ -56,7 +50,6 @@ WHERE NOT EXISTS (
     AND events.source = 'local'
 );
 
--- Repair links when this seed was run before its buildings existed.
 UPDATE events AS event_row
 JOIN (
   SELECT

@@ -1,4 +1,3 @@
-"""Write access to the configured Google Calendar using a service account."""
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Literal

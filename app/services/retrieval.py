@@ -1,12 +1,3 @@
-"""The "R" in RAG: find database records relevant to the student's question.
-
-This is deliberately simple keyword retrieval so the whole flow is easy to understand and
-demo: read the campus records, count how many of the question's words each one contains, and
-rank them. The best record decides both the mock answer and the "Show on map" building.
-Upgrade path once it works:
-    1. MySQL FULLTEXT indexes + MATCH ... AGAINST   (better ranking, still just SQL)
-    2. Embeddings + a vector store                   (handles synonyms and longer phrases)
-"""
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -28,8 +19,6 @@ from app.models.entities import (
 from app.schemas.chat import ShowOnMap, SourceRef
 from app.services.local_words import LOCAL_HOURS_WORDS, LOCAL_STOPWORDS, LOCAL_WORDS
 
-# Words that carry no search value. "building"/"room" are here because nearly every record
-# contains them (they'd match everything).
 STOPWORDS = {
     "the", "a", "an", "is", "are", "was", "of", "in", "on", "at", "to", "for", "and", "or",
     "where", "what", "when", "who", "which", "how", "can", "does", "do", "i", "me", "my",
@@ -38,17 +27,14 @@ STOPWORDS = {
     "campus", "evsu", "ormoc",
     "tell", "about", "show", "take", "go", "get", "here", "need", "want", "know", "handle", "handles",
     "should", "would", "could", "will", "you", "your", "we", "be", "have", "has", "if", "much", "many",
-    # Titles: "Sir Aseo" and "Prof. Morpos" must match on the surname only.
     "sir", "maam", "ma", "am", "mam", "mr", "mrs", "ms", "prof", "professor", "engr", "dr",
 } | LOCAL_STOPWORDS
 
 
-# Words that ask about opening hours. They pick the kind of answer, not the record.
 HOURS_WORDS = {
     "time", "hour", "hours", "open", "opens", "opening", "close", "closes", "closing", "closed",
 } | LOCAL_HOURS_WORDS
 
-# Other ways to say a word -> the word the records use.
 SYNONYMS = LOCAL_WORDS | {
     "lab": "laboratory", "labs": "laboratory", "pay": "payment", "food": "canteen",
     "eat": "canteen", "qa": "quality", "hr": "human",
@@ -56,20 +42,17 @@ SYNONYMS = LOCAL_WORDS | {
 
 
 def _words(text: str) -> list[str]:
-    """Lowercase words without accents or possessives: "Director's Office" -> director, office."""
     plain = "".join(
         char
         for char in unicodedata.normalize("NFKD", text.casefold())
         if not unicodedata.combining(char)
     )
-    plain = re.sub(r"\bdaan nga\b", "old", plain)  # Waray/Cebuano; "daan" alone is Tagalog for "way"
+    plain = re.sub(r"\bdaan nga\b", "old", plain)
     return re.findall(r"[a-z0-9]+", re.sub(r"['’]s\b", "", plain))
 
 
 def extract_keywords(question: str, max_keywords: int = 6) -> list[str]:
-    """'Where is the IT Building?' -> ['it']   (only letters/digits survive)."""
     words = _words(question)
-    # Waray "it" means "the" ("Hain it library?"), but "Hain it IT Building?" still asks for IT.
     for i, pair in enumerate(zip(words, words[1:])):
         if pair in {("hain", "it"), ("diin", "it"), ("ano", "it")}:
             if not STOPWORDS.issuperset(words[i + 2 :]):
@@ -79,12 +62,11 @@ def extract_keywords(question: str, max_keywords: int = 6) -> list[str]:
     for word in words:
         if word in STOPWORDS or word in HOURS_WORDS or word in keywords:
             continue
-        keywords.append(word)  # short words like "it" or "cs" are kept: they're department codes
+        keywords.append(word)
     return keywords[:max_keywords]
 
 
 def _stem(word: str) -> str:
-    """Drop a plural ending, so "scholarships" finds "scholarship" and "library" finds "libraries"."""
     for ending, shortest in (("ies", 5), ("y", 5), ("s", 3)):
         if word.endswith(ending) and len(word) - len(ending) >= shortest:
             return word[: -len(ending)]
@@ -92,8 +74,6 @@ def _stem(word: str) -> str:
 
 
 def _found(keyword: str, words: set[str]) -> bool:
-    """Whole words, or the start of one for longer keywords. Never the middle: "tor" is not
-    in "laboratory"."""
     if keyword in words:
         return True
     keyword = SYNONYMS.get(keyword, keyword)
@@ -103,11 +83,6 @@ def _found(keyword: str, words: set[str]) -> bool:
 
 
 def _fix_spelling(keywords: list[str], names: set[str], all_words: set[str]) -> list[str]:
-    """Replace a word no record contains with the closest known one: "libary" -> "library".
-
-    Only words from record names are offered, and the first letter must match, so an unrelated
-    question is not bent into a campus one.
-    """
     known = names | STOPWORDS | SYNONYMS.keys()
     fixed: list[str] = []
     for word in keywords:
@@ -133,8 +108,6 @@ Record = (
 
 @dataclass
 class RetrievedContext:
-    """Everything we found in MySQL for one question."""
-
     buildings: list[Building] = field(default_factory=list)
     rooms: list[BuildingDirectoryRoom] = field(default_factory=list)
     faculty: list[Faculty] = field(default_factory=list)
@@ -142,9 +115,7 @@ class RetrievedContext:
     staff: list[BuildingDirectoryStaff] = field(default_factory=list)
     offices: list[CampusOffice] = field(default_factory=list)
     guides: list[ServiceGuide] = field(default_factory=list)
-    # The one record that answers the question best, or None.
     best: Record | None = None
-    # The one building this question is mostly about (used for "Show on map"), or None.
     focus_building: Building | None = None
 
     def show_on_map(self) -> ShowOnMap | None:
@@ -166,7 +137,6 @@ class RetrievedContext:
         )
 
     def to_prompt_text(self) -> str:
-        """Flatten the records into plain text lines the LLM can read."""
         if self.is_empty:
             return "NO MATCHING RECORDS FOUND."
         lines: list[str] = []
@@ -271,14 +241,13 @@ def _building_of(record: Record, offices: list[CampusOffice]) -> Building | None
         return record.office.building
     if isinstance(record, Faculty):
         return record.room.building if record.room else None
-    if isinstance(record, ServiceGuide):  # the first stop of the guide
+    if isinstance(record, ServiceGuide):
         first_stop = next(iter(_guide_office_slugs(record)), None)
         return next((o.building for o in offices if o.slug == first_stop), None)
     return record.building
 
 
 def _searchable_text(record: Record) -> tuple[str, str]:
-    """(name, details). A match in the name counts for more than one in the details."""
     match record:
         case Building():
             return record.name, record.description or ""
@@ -306,8 +275,6 @@ def _searchable_text(record: Record) -> tuple[str, str]:
 
 
 def _load_records(db: Session) -> list[list[Record]]:
-    """Every searchable record, one list per kind. Between equal matches, the earlier kind wins."""
-    # shortcut: reads every record per question; move to MySQL FULLTEXT at a few thousand records.
     offices = list(
         db.scalars(
             select(CampusOffice)
@@ -349,7 +316,6 @@ def _load_records(db: Session) -> list[list[Record]]:
                         BuildingDirectoryOffice.building
                     )
                 )
-                # Seed rows such as "SASO HEAD (PLACEHOLDER)" are not real people.
                 .where(BuildingDirectoryStaff.name.not_ilike("%(placeholder)%"))
                 .order_by(BuildingDirectoryStaff.sort_order, BuildingDirectoryStaff.name)
             )
@@ -363,11 +329,6 @@ def _rank_records(
     selected: Building | None = None,
     typing: bool = False,
 ) -> list[tuple[int, Record]] | None:
-    """(words matched, record) for every match, best first. None when there is nothing to search for.
-
-    `typing` is for the search bar: the last word may be unfinished ("reg" -> "registrar"), and a
-    word AGILA ignores ("office") is searched when the visitor typed nothing else.
-    """
     offices = kinds[1]
     indexed = []
     for kind_index, records in enumerate(kinds):
@@ -397,8 +358,6 @@ def _rank_records(
         hits = sum(found(keyword, all_words) for keyword in keywords)
         if not hits:
             continue
-        # Words of the name nobody asked for: "Old Technology Building" has one more than
-        # "Technology Building" when the question says only "technology".
         extra = sum(
             not any(found(keyword, {word}) for keyword in keywords)
             for word in name_words - STOPWORDS
@@ -406,7 +365,7 @@ def _rank_records(
         rank = (
             hits,
             sum(found(keyword, name_words) for keyword in keywords),
-            asks_hours and isinstance(record, CampusOffice),  # the only kind with hours
+            asks_hours and isinstance(record, CampusOffice),
             extra == 0,
             selected is not None and _building_of(record, offices) is selected,
             -kind_index,
@@ -418,7 +377,6 @@ def _rank_records(
 
 
 def search_records(db: Session, query: str, limit: int = 8) -> list[Record]:
-    """Best matches for the search bar. Records that miss a word another record has are left out."""
     ranked = _rank_records(_load_records(db), query, typing=True) or []
     return [record for hits, record in ranked if hits == ranked[0][0]][:limit]
 
@@ -430,14 +388,12 @@ def retrieve_context(
     kinds = _load_records(db)
     buildings, offices, guides, _, rooms, directory_offices, _, _ = kinds
 
-    # If the student clicked a building on the 3D map, always include it as context.
     selected = next((b for b in buildings if b.id == building_id), None)
     if selected:
         ctx.buildings.append(selected)
 
     ranked = _rank_records(kinds, question, selected)
     if ranked is None:
-        # "Tell me about this building": nothing to search for, so the selected building is the focus.
         if selected:
             ctx.best = ctx.focus_building = selected
             ctx.rooms = [r for r in rooms if r.building_id == building_id][:limit]
@@ -458,7 +414,6 @@ def retrieve_context(
     ctx.faculty = matched(Faculty)[:limit]
     ctx.guides = matched(ServiceGuide)
 
-    # An office also belongs in the context when one of its services, or a guide that visits it, matched.
     office_ids = {office.id for office in matched(CampusOffice)}
     office_ids |= {service.office_id for service in matched(OfficeService)}
     guide_slugs = {slug for guide in ctx.guides for slug in _guide_office_slugs(guide)}

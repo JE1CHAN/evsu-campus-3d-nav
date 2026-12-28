@@ -1,10 +1,3 @@
-"""Tagalog, Waray and Cebuano words that visitors use, for the keyword search in retrieval.py.
-
-To teach AGILA a new word, add it here. Hyphens split words, so "mag-enroll" is "mag" + "enroll".
-TODO(team): have a native speaker of each language check these lists.
-"""
-
-# Words that carry no search value: question words, particles, pronouns and "go"/"find"/"get" verbs.
 LOCAL_STOPWORDS = set(
     """
     ano anong sino sinong saan saang san nasaan nasan asan paano pano papaano paanong alin aling
@@ -26,7 +19,6 @@ LOCAL_STOPWORDS = set(
     """.split()
 )
 
-# "What time", "open" and "closed".
 LOCAL_HOURS_WORDS = set(
     """
     oras orasa kailan kelan bukas nagbubukas magbubukas magbukas sarado nagsasara magsasara magsara
@@ -35,7 +27,6 @@ LOCAL_HOURS_WORDS = set(
     """.split()
 )
 
-# Local word -> the English word the campus records use.
 LOCAL_WORDS = {
     local: english
     for english, words in {

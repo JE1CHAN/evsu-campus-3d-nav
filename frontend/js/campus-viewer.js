@@ -1,19 +1,3 @@
-/**
- * Map canvas (three.js)
- * ---------------------
- * Same job as before: load models/campus.glb, orbit/zoom, and turn a tap on a building into
- * onBuildingClick(<name of the 3D object>). New in this version:
- *   - load() reports real download progress and can be called again (Retry)
- *   - applyTheme() changes background fog, light levels and the ground colour
- *   - a gold DOM pin follows the selected building
- *   - camera moves are short tweens (intro, reset, focus, zoom buttons)
- *   - setInset() keeps the selected building visible beside the open info panel
- *
- * NAMING RULE (the whole bridge depends on it)
- *   Every clickable building in the .glb is an object named  building_<code>  and the same
- *   string is stored in buildings.spline_object_name in MySQL. Lowercase letters, digits and
- *   underscores only: three.js strips dots and spaces from names.
- */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -21,29 +5,20 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { config, prefersReducedMotion } from './config.js';
 import { createCampusRouting, loadUnityCampusRouting } from './campus-routing.js';
 
-const CLICK_MOVE_TOLERANCE_PX = 5; // pointer moved more than this = it was a drag, not a tap
+const CLICK_MOVE_TOLERANCE_PX = 5;
 const INTRO_MS = 800;
 const MOVE_MS = 600;
 const ZOOM_MS = 250;
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 4);
 
-/**
- * @param {object} options
- * @param {HTMLCanvasElement} options.canvas
- * @param {HTMLElement} options.pin                  the gold pin element (moved with CSS variables)
- * @param {HTMLElement} options.startMarker          the dot where the walking route begins (moved the same way)
- * @param {(objectName: string) => void} options.onBuildingClick
- * @param {(route: {objectName: string, available: boolean} | null) => void} options.onRouteChange
- */
 export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onRouteChange }) {
-  // --- scene basics ------------------------------------------------------------------
-  const scene = new THREE.Scene();                       // no background: the canvas is transparent
+  const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000);
   camera.position.set(80, 90, 120);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setClearColor(0x000000, 0);                   // page colour shows through
+  renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8a7a, 1.7);
@@ -53,13 +28,13 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
-  controls.maxPolarAngle = Math.PI / 2 - 0.05;           // can't go below the ground
-  controls.listenToKeyEvents(canvas);                    // arrow keys pan when the canvas has focus
+  controls.maxPolarAngle = Math.PI / 2 - 0.05;
+  controls.listenToKeyEvents(canvas);
 
   let needsRender = true;
   let modelRoot = null;
-  let radius = 100;                                      // rough size of the campus, set in frameModel
-  let defaultPose = null;                                // {position, target} of the default view
+  let radius = 100;
+  let defaultPose = null;
   let buildingViewOffset = null;
   let buildingFocused = false;
   let selectColor = new THREE.Color(0x7b292b);
@@ -67,7 +42,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
   let campusRouting = null;
   let routeGroup = null;
 
-  // --- render on demand: no GPU work while nothing moves ------------------------------
   let tween = null;
   const inset = { left: 0, bottom: 0, toLeft: 0, toBottom: 0 };
 
@@ -76,7 +50,7 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     const h = canvas.clientHeight;
     if (!w || !h) return;
     if (Math.abs(inset.left) < 0.5 && Math.abs(inset.bottom) < 0.5) camera.clearViewOffset();
-    else camera.setViewOffset(w, h, -inset.left / 2, inset.bottom / 2, w, h); // shifts the picture away from the panel
+    else camera.setViewOffset(w, h, -inset.left / 2, inset.bottom / 2, w, h);
     camera.updateProjectionMatrix();
   }
 
@@ -114,14 +88,13 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (w === 0 || h === 0) return;
-    renderer.setSize(w, h, false);                       // false: CSS controls the size
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     applyInset();
     needsRender = true;
   }
   new ResizeObserver(resize).observe(canvas);
 
-  /** Move the camera and its target; instant when the visitor prefers reduced motion. */
   function moveCamera(toPos, toTarget, duration) {
     if (prefersReducedMotion() || duration === 0) {
       camera.position.copy(toPos);
@@ -137,14 +110,12 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     needsRender = true;
   }
 
-  canvas.addEventListener('pointerdown', () => { tween = null; }); // touching the map cancels a glide
+  canvas.addEventListener('pointerdown', () => { tween = null; });
 
-  // --- buildings -----------------------------------------------------------------------
   const buildingRoots = new Map();
 
   const hasBuildingName = (node) => node.name.startsWith(config.buildingPrefix);
 
-  /** Walk UP from a clicked mesh and return the TOPMOST ancestor named building_*. */
   function findBuildingRoot(object) {
     let found = null;
     for (let node = object; node; node = node.parent) if (hasBuildingName(node)) found = node;
@@ -158,10 +129,8 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     });
   }
 
-  // --- ground tint (dark mode darkens the ground) --------------------------------------
   let ground = null;
 
-  /** The ground is the biggest flat mesh that is not a building. */
   function findGround() {
     ground = null;
     const total = new THREE.Box3().setFromObject(modelRoot).getSize(new THREE.Vector3());
@@ -182,8 +151,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     }
   }
 
-  // --- highlight -----------------------------------------------------------------------
-  // Materials are shared between buildings, so the selected one gets CLONES to tint.
   let highlighted = null;
 
   function setHighlight(root) {
@@ -277,7 +244,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     return bounds;
   }
 
-  // --- pin and route start marker -----------------------------------------------------------------------------
   let pinAnchor = null;
   let routeStart = null;
   const pinVector = new THREE.Vector3();
@@ -289,10 +255,9 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     const h = canvas.clientHeight;
     element.style.setProperty('--x', `${(pinVector.x * 0.5 + 0.5) * w}px`);
     element.style.setProperty('--y', `${(-pinVector.y * 0.5 + 0.5) * h}px`);
-    element.dataset.visible = String(pinVector.z < 1);       // false when the point is behind the camera
+    element.dataset.visible = String(pinVector.z < 1);
   }
 
-  // --- clicking (a tap, not an orbit-drag) ---------------------------------------------
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
@@ -302,7 +267,7 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const hit = raycaster.intersectObject(modelRoot, true)[0];
-    return hit ? findBuildingRoot(hit.object) : null;    // trees, roads, ground -> null
+    return hit ? findBuildingRoot(hit.object) : null;
   }
 
   let pointerStart = null;
@@ -318,7 +283,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     if (root) onBuildingClick(root.name);
   });
 
-  // --- views ---------------------------------------------------------------------------
   function frameModel(root) {
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
@@ -358,9 +322,7 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
     scene.fog = new THREE.Fog(new THREE.Color(theme.bg), radius * 2.2, radius * 5);
   }
 
-  // --- public API ----------------------------------------------------------------------
   return {
-    /** Download + parse the model. Rejects on failure; calling it again is the Retry. */
     load({ onProgress, onParsing } = {}) {
       return new Promise((resolve, reject) => {
         if (modelRoot) { scene.remove(modelRoot); modelRoot = null; }
@@ -400,7 +362,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
       });
     },
 
-    /** tokens: {bg, hemi, sun, groundTint, select} from readSceneTokens() */
     applyTheme(tokens) {
       theme = tokens;
       hemi.intensity = tokens.hemi;
@@ -408,11 +369,10 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
       selectColor = new THREE.Color(tokens.select);
       updateFog();
       if (ground) ground.material.color.copy(ground.userData.baseColor).multiply(new THREE.Color(tokens.groundTint));
-      if (highlighted) setHighlight(highlighted);        // re-tint the selected building
+      if (highlighted) setHighlight(highlighted);
       needsRender = true;
     },
 
-    /** Select + show a building: highlight, pin, and glide the camera to it. */
     focusBuilding(objectName) {
       const root = buildingRoots.get(objectName);
       setHighlight(root ?? null);
@@ -428,13 +388,11 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
         const routeCenter = routeBounds.getCenter(new THREE.Vector3());
         const viewHeight = Math.max(1, canvas.clientHeight - inset.toBottom);
         const viewWidth = Math.max(1, canvas.clientWidth - inset.toLeft);
-        // Slope from the view centre to 80% of the way to the edge of the uncovered part of the map.
         const slope = 0.8 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / canvas.clientHeight;
         const viewDirection = defaultPose.position.clone().sub(defaultPose.target).normalize();
         const routeDirection = routePoints[routePoints.length - 1].clone().sub(routePoints[0]).setY(0).normalize();
         const horizontal = Math.hypot(viewDirection.x, viewDirection.z);
         const ahead = -(viewDirection.x * routeDirection.x + viewDirection.z * routeDirection.z) / horizontal;
-        // Look along the route on narrow screens, and wherever it runs sideways across the front view.
         if (canvas.clientWidth / canvas.clientHeight < 0.85 || ahead < 0.8) {
           viewDirection.set(-routeDirection.x * horizontal, viewDirection.y, -routeDirection.z * horizontal).normalize();
         }
@@ -484,7 +442,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
 
     clearRoute,
 
-    /** Ease from a wider, higher view into the default view (after the loader fades). */
     playIntro() {
       if (!defaultPose) return;
       const from = defaultPose.position.clone().sub(defaultPose.target).multiplyScalar(1.4).add(defaultPose.target);
@@ -501,7 +458,6 @@ export function createMapCanvas({ canvas, pin, startMarker, onBuildingClick, onR
       moveCamera(controls.target.clone().add(offset), controls.target, ZOOM_MS);
     },
 
-    /** Leave room for the info panel: {left} on wide screens, {bottom} on phones (pixels). */
     setInset({ left = 0, bottom = 0 } = {}) {
       inset.toLeft = left;
       inset.toBottom = bottom;

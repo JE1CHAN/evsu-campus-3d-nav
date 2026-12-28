@@ -1,52 +1,38 @@
-/**
- * Kiosk settings in one place. Change values here, not inside the other files.
- *
- * URL options (handy for testing, never needed on the real kiosk):
- *   ?idle=10   idle reset after 10 seconds instead of 90
- *   ?dev       turn the kiosk lock-down off (text selection, right-click, zoom shortcuts)
- */
 const params = new URLSearchParams(window.location.search);
 
 export const config = {
   schoolName: 'Eastern Visayas State University - Ormoc Campus',
   botName: 'AGILA',
 
-  apiBase: '/api',                // same origin when FastAPI serves the frontend
+  apiBase: '/api',
   modelUrl: 'models/campus.glb',
   routesUrl: 'models/campus-routes.unity.json',
   buildingPrefix: 'building_',
 
-  defaultTheme: 'light',          // a kiosk starts light; the idle reset returns to this
+  defaultTheme: 'light',
 
   idleSeconds: Number(params.get('idle')) > 0 ? Number(params.get('idle')) : 90,
   dev: params.has('dev'),
 
-  eventsRefreshMs: 5 * 60 * 1000, // an open kiosk looks for new events this often
+  eventsRefreshMs: 5 * 60 * 1000,
 
-  welcomeAutoDismissMs: 2800,     // first start only: the welcome closes itself after this
-  welcomeWaitsForTapAfterIdle: true, // after an idle reset the welcome stays until someone taps
-  chatGreetingDelayMs: 1500,      // AGILA opens this long after the welcome closes
+  welcomeAutoDismissMs: 2800,
+  welcomeWaitsForTapAfterIdle: true,
+  chatGreetingDelayMs: 1500,
 
-  /** AGILA poses (files in frontend/assets/). Change a file name here, nowhere else. */
   poses: {
-    welcome: 'assets/agila_welcome.png',          // welcome screen
-    idle: 'assets/agila_idle.png',                // welcome screen after an idle reset (asleep on a branch)
-    greeting: 'assets/agila_chat_greeting.png',   // first chat message
-    thinking: 'assets/agila_chat_thinking.png',   // while AGILA works on an answer
-    show: 'assets/agila_chat_show.png',           // answer with a "Show on map" button
-    success: 'assets/agila_success.png',          // found a room or a person
-    noAnswer: 'assets/agila_no_answer_found.png', // "I'm not sure" and chat errors
-    help: 'assets/agila_help.png',                // Help panel
-    loading: 'assets/agila_loading.png',          // map loader
-    noMap: 'assets/agila_no_map.png',             // "Map couldn't load"
+    welcome: 'assets/agila_welcome.png',
+    idle: 'assets/agila_idle.png',
+    greeting: 'assets/agila_chat_greeting.png',
+    thinking: 'assets/agila_chat_thinking.png',
+    show: 'assets/agila_chat_show.png',
+    success: 'assets/agila_success.png',
+    noAnswer: 'assets/agila_no_answer_found.png',
+    help: 'assets/agila_help.png',
+    loading: 'assets/agila_loading.png',
+    noMap: 'assets/agila_no_map.png',
   },
 
-  /**
-   * Map shortcuts for "Facilities". (Offices come from the database: GET /api/buildings/offices.)
-   * Each entry is the 3D object name of a building (same as buildings.spline_object_name in MySQL).
-   * TODO(team): edit this list when the real campus data is ready. A name that is not in the
-   * database is skipped, so a typo here never breaks the page.
-   */
   groups: {
     facilities: [
       'building_library',

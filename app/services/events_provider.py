@@ -1,4 +1,3 @@
-"""Local and optional remote providers for the campus events feed."""
 import asyncio
 import json
 import logging
@@ -27,7 +26,7 @@ _ICS_PROPERTY = re.compile(r"^([A-Z-]+)((?:;[^:]*)?):(.*)$", re.IGNORECASE)
 
 
 class CalendarFetchError(Exception):
-    """An expected calendar transport or payload error."""
+    pass
 
 
 def _normalize(text: str) -> str:
@@ -362,10 +361,8 @@ def invalidate_events_cache(source: str) -> None:
 
 
 def _is_over(item: EventItem, now: datetime) -> bool:
-    """Past its end time or, when no end is set, past the day it starts on."""
-    # shortcut: all-day calendar events end at 8 AM the next day; drop them at midnight if that matters.
     last = item.ends_at or item.starts_at
-    if last.tzinfo is None:  # local entries are stored in Manila time
+    if last.tzinfo is None:
         last = last.replace(tzinfo=_MANILA_TZ)
     if item.ends_at is None:
         return last.astimezone(_MANILA_TZ).date() < now.astimezone(_MANILA_TZ).date()
@@ -462,7 +459,7 @@ async def get_campus_events(
                         items=_load_local_events(db),
                     )
 
-    now = _now()  # checked on every request, because a cached feed can outlive an event
+    now = _now()
     return feed.model_copy(
         update={
             "items": [

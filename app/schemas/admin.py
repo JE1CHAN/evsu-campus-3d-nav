@@ -1,4 +1,3 @@
-"""Request and response models for the staff admin API."""
 import re
 from datetime import datetime, timezone
 from typing import Annotated, Literal
@@ -421,7 +420,6 @@ class ServiceAdminOut(BaseModel):
 class OfficeHoursIn(BaseModel):
     building_id: int | None = None
     room_or_floor: str = Field(max_length=120)
-    # offices.open_hour is a whole number; closing times can use quarter hours (16.5 = 4:30 PM).
     open_hour: int = Field(ge=0, le=23)
     close_hour: float = Field(gt=0, le=24, multiple_of=0.25)
     open_days: list[int]

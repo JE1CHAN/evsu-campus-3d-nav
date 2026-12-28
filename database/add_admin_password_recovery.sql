@@ -1,5 +1,3 @@
--- Apply or rerun on an existing MySQL database before deploying email recovery.
--- Fresh databases receive these tables from database/schema.sql.
 USE evsu_navigator;
 
 CREATE TABLE IF NOT EXISTS admin_credentials (
@@ -20,7 +18,6 @@ CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
   KEY idx_admin_password_reset_expires (expires_at)
 ) ENGINE=InnoDB;
 
--- Add the attempt counter when upgrading a database created by the earlier link-based version.
 SET @has_attempt_count = (
   SELECT COUNT(*)
   FROM information_schema.columns

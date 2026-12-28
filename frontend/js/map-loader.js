@@ -1,8 +1,4 @@
-/**
- * Map loader: progress bar, percentage text, and the "Map couldn't load" + Retry state.
- * It sits inside the map area, so the left rail stays usable while the model downloads.
- */
-const ASSUMED_BYTES = 20e6; // only used when the server does not send a file size
+const ASSUMED_BYTES = 20e6;
 
 export function createMapLoader({ root, progressBox, status, bar, fill, errorBox, retryButton, onRetry }) {
   function setStatus(text) {
@@ -26,13 +22,11 @@ export function createMapLoader({ root, progressBox, status, bar, fill, errorBox
       setPercent(0);
       setStatus('Loading campus map… 0%');
     },
-    /** Called while the file downloads. `total` is 0 when the size is unknown. */
     progress(loaded, total) {
       const percent = (loaded / (total || ASSUMED_BYTES)) * 100;
       const value = setPercent(total ? percent : Math.min(percent, 95));
       setStatus(`Loading campus map… ${value}%`);
     },
-    /** Download finished, the browser is now unpacking the 3D data. */
     parsing() {
       setPercent(100);
       setStatus('Preparing the map…');

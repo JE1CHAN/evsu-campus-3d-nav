@@ -1,4 +1,3 @@
-"""Pydantic response models for the campus events feed."""
 from datetime import datetime
 from typing import Literal
 

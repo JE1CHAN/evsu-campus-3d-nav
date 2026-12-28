@@ -1,8 +1,3 @@
-"""Mock (rule-based) chat provider: answers from the database with no AI and no API key.
-
-Used while CHAT_PROVIDER=mock. It only states facts stored in MySQL. If the database has
-nothing relevant, it says so and the browser shows the suggestion chips again.
-"""
 import json
 from dataclasses import dataclass
 
@@ -27,7 +22,7 @@ FALLBACK = (
 @dataclass
 class MockReply:
     text: str
-    matched: bool                      # False = nothing found, show the fallback chips
+    matched: bool
 
 
 def _requirements_text(service: OfficeService) -> str:
@@ -85,7 +80,6 @@ def _describe(record: Record) -> str:
 
 
 def mock_answer(ctx: RetrievedContext) -> MockReply:
-    """Describe the record that retrieval ranked first."""
     if ctx.best is None:
         return MockReply(FALLBACK, False)
     return MockReply(_describe(ctx.best), True)

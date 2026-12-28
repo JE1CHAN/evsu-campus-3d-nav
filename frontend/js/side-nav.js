@@ -1,7 +1,3 @@
-/**
- * Left rail. Items are <button data-section="map|buildings|offices|facilities|events|help">.
- * Wide screens: always expanded. Narrow screens: icons only, the menu button expands it.
- */
 export function createSideNav({ rail, menuButton, onSelect }) {
   const items = [...rail.querySelectorAll('[data-section]')];
   const menuLabel = menuButton.querySelector('.sr-only');
@@ -28,7 +24,6 @@ export function createSideNav({ rail, menuButton, onSelect }) {
     });
   }
 
-  // Tapping the map or a panel while the narrow rail is open closes it again.
   document.addEventListener('pointerdown', (event) => {
     if (rail.dataset.expanded === 'true' && !rail.contains(event.target)) setExpanded(false);
   });

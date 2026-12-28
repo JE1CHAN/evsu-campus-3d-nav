@@ -1,13 +1,6 @@
--- Replace placeholder staff with the names on the EVSU Ormoc website, without reseeding campus data.
--- Source: https://ormoc.evsu.edu.ph/ faculty listings 2, 3, 5, 6 and the office pages (read 2026-12-27).
--- Run after seed_real_buildings.sql and migrate_faculty_profiles.sql. Safe to rerun: people already in an office only get empty profile fields filled,
--- but anyone since deleted on the admin page is added again.
--- Placeholders the website names nobody for stay in place.
 USE evsu_navigator;
--- Keeps the Ñ in names intact when the client defaults to another character set, as on Windows.
 SET NAMES utf8mb4;
 
--- Offices the directory did not have yet.
 INSERT INTO building_directory_offices (id, building_id, name, floor, sort_order)
 SELECT seed.id, b.id, seed.name, '', seed.sort_order
 FROM (
@@ -29,7 +22,6 @@ CREATE TEMPORARY TABLE new_staff (
 );
 
 INSERT INTO new_staff (office_id, name, staff_rank, position, sort_order) VALUES
-  -- Academic Building
   ('acad-director', 'DR. MARICEL A. GOMEZ', 'Associate Professor V', 'Director, EVSU Ormoc Campus', 1),
   ('acad-director', 'MS. NIKKA M. DOMANILLO', NULL, 'Executive Assistant to the Campus Director', 2),
   ('acad-director', 'MS. CHERLY T. HERNANDEZ', 'Admin Aide VI', 'Office of the Campus Director', 3),
@@ -63,10 +55,8 @@ INSERT INTO new_staff (office_id, name, staff_rank, position, sort_order) VALUES
   ('acad-ed-dept', 'PROF. SONNYMON A. SOBREVILLA', 'Part-time Faculty', 'Teacher Education Department', 27),
   ('acad-ed-dept', 'DR. GUILLERMO M. SODOMIA', 'Associate Professor V', 'SIPP Coordinator; BPED Program Coordinator', 28),
   ('acad-ed-dept', 'PROF. JOFFER JETT C. ZAMORA', 'Part-time Lecturer', 'Teacher Education Department', 29),
-  -- SASO Building
   ('saso-main', 'DR. JOERGEN T. ARRADAZA JR.', 'Assistant Professor II', 'Head, Student Affairs and Services Office', 1),
   ('saso-sports', 'PROF. FRANZ MARTIN S. CALLANO', 'Instructor I', 'Sports Development Coordinator', 1),
-  -- IT Building
   ('itb-it-faculty', 'DR. CHERRY C. BERTULFO', 'Part-time Faculty', 'Information Technology Department', 3),
   ('itb-it-faculty', 'PROF. EDWARD B. BERTULFO', 'Instructor I', 'Information Technology Department', 4),
   ('itb-it-faculty', 'PROF. JAIME S. CONDES', 'Part-time Faculty', 'Information Technology Department', 5),
@@ -90,9 +80,7 @@ INSERT INTO new_staff (office_id, name, staff_rank, position, sort_order) VALUES
   ('itb-accounting', 'PROF. ANGELA M. COQUILLA', 'Instructor I', 'Accountant Designate', 1),
   ('itb-accounting', 'MS. GERALYN L. ORACION', 'Admin Aide I', 'Accounting Office', 2),
   ('itb-accounting', 'MS. ANALYN D. BOJOS', 'Admin Aide I', 'Accounting Office', 3),
-  -- Library
   ('lib-librarian', 'PROF. ROMULO JOSEPH M. JEREZA, IV', 'Instructor I', 'Librarian Designate', 1),
-  -- Business Management Building
   ('bmb-business-dept', 'PROF. LYRA C. RODRIGUEZ', 'Instructor II', 'Head, Business and Management Department', 1),
   ('bmb-business-dept', 'PROF. ROXY C. BANDEJO', 'Instructor I', 'Coordinator, Culture & the Arts', 2),
   ('bmb-business-dept', 'PROF. ROGELIO D. BASAS', 'Assistant Professor I', 'OJT Coordinator', 3),
@@ -113,7 +101,6 @@ INSERT INTO new_staff (office_id, name, staff_rank, position, sort_order) VALUES
   ('bmb-bac', 'PROF. JULITO F. ACEBRON', 'Instructor I', 'Head, BAC Secretariat', 1),
   ('bmb-spo', 'PROF. CHARO D. ANGELIO', 'Instructor I', 'Adviser, Student Publication Office', 1),
   ('bmb-spo', 'PROF. GEORGINA ORBETA', NULL, 'Adviser, Student Publication Office', 2),
-  -- Technology Building
   ('tech-ind-office', 'PROF. ALAN REYNALDO E. MABITAD', 'Instructor III', 'Head, Industrial Technology Department', 1),
   ('tech-ind-office', 'PROF. GILBERT ANTHONY O. ABAÑO', 'Assistant Professor III', 'Industrial Technology Department', 2),
   ('tech-ind-office', 'PROF. ERIC MARTIN A. ALESNA', 'Part-time Faculty', 'Industrial Technology Department', 3),
@@ -132,12 +119,10 @@ INSERT INTO new_staff (office_id, name, staff_rank, position, sort_order) VALUES
   ('tech-ind-office', 'PROF. ARNEIL G. PEPITO', 'Instructor I', 'Industrial Technology Department', 16),
   ('tech-ind-office', 'PROF. ALBERT PEREZ', 'Part-time Faculty', 'Industrial Technology Department', 17),
   ('tech-ind-office', 'PROF. LORRAINE D. TAYPA', 'Part-time Faculty', 'Industrial Technology Department', 18),
-  -- Research & Development, Administration and Alumni buildings
   ('rd-main', 'DR. JERECO JIMS J. AGAPITO', 'Instructor I', 'Head, Research and Development', 1),
   ('admin-finance', 'DR. RICHARD P. IMPAS', NULL, 'Head, Administrative and Finance Services', 1),
   ('alumni-main', 'PROF. GLENN MAR JESS C. BALTONADO', 'Instructor I', 'Coordinator, Alumni Relations and Affairs', 1);
 
--- Profile details for people on the faculty pages. Only empty fields are filled.
 DROP TEMPORARY TABLE IF EXISTS staff_profiles;
 CREATE TEMPORARY TABLE staff_profiles (
   name            VARCHAR(150) NOT NULL PRIMARY KEY,
@@ -393,7 +378,6 @@ INSERT INTO staff_profiles (name, email, specializations, education) VALUES
 
 START TRANSACTION;
 
--- The join skips an office that was deleted on the admin page instead of failing the whole script.
 INSERT INTO building_directory_staff (office_id, name, staff_rank, position, email, avatar, sort_order)
 SELECT n.office_id, n.name, n.staff_rank, n.position, '', '', n.sort_order
 FROM new_staff AS n
@@ -402,7 +386,6 @@ WHERE NOT EXISTS (
   SELECT 1 FROM building_directory_staff AS s WHERE s.office_id = n.office_id AND s.name = n.name
 );
 
--- The admin page can save an empty list, or a JSON null, for a profile nobody filled in.
 UPDATE building_directory_staff AS s
 JOIN staff_profiles AS p ON p.name = s.name
 SET s.email = IF(COALESCE(s.email, '') = '', p.email, s.email),
@@ -426,5 +409,4 @@ COMMIT;
 DROP TEMPORARY TABLE new_staff;
 DROP TEMPORARY TABLE staff_profiles;
 
--- Check: placeholders still waiting for a real name (11 on a fresh setup).
 SELECT office_id, name FROM building_directory_staff WHERE name LIKE '%(PLACEHOLDER)%' ORDER BY office_id;

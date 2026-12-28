@@ -1,9 +1,3 @@
--- =====================================================================
--- SAMPLE / PLACEHOLDER DATA — replace with real EVSU-OC data.
--- None of these building names, rooms, or faculty are verified.
--- Safe to rerun: existing matching rows are left in place; unrelated data is not deleted.
--- Run after schema.sql:  mysql -u root -p evsu_navigator < database/seed.sql
--- =====================================================================
 USE evsu_navigator;
 
 INSERT INTO buildings (name, spline_object_name, description) VALUES

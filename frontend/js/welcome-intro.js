@@ -1,9 +1,3 @@
-/**
- * Welcome screen.
- * show()    covers everything; the lines rise in one after another (CSS: .t-stagger.is-shown).
- * dismiss() fades the screen out (700 ms) and gives the page back. A tap anywhere dismisses it.
- * The page behind is `inert` while the welcome is up, so keys and touches cannot reach it.
- */
 export function createWelcome({ root, startButton, pageParts, autoDismissMs, fadeMs = 700, onDismiss }) {
   let visible = false;
   let autoTimer = null;
@@ -17,9 +11,8 @@ export function createWelcome({ root, startButton, pageParts, autoDismissMs, fad
     root.dataset.state = 'visible';
     root.classList.remove('is-shown');
     pageParts.forEach((part) => { part.inert = true; });
-    // Two frames, so the browser paints the hidden state before the lines animate in.
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('is-shown')));
-    root.focus({ preventScroll: true });   // the dialog itself, so no focus ring shows on touch screens
+    root.focus({ preventScroll: true });
     if (!waitForTap && autoDismissMs > 0) autoTimer = setTimeout(dismiss, autoDismissMs);
   }
 
@@ -37,7 +30,7 @@ export function createWelcome({ root, startButton, pageParts, autoDismissMs, fad
   }
 
   root.addEventListener('click', dismiss);
-  root.addEventListener('keydown', dismiss);      // keyboard: any key starts
+  root.addEventListener('keydown', dismiss);
 
   return { show, dismiss, isVisible: () => visible };
 }

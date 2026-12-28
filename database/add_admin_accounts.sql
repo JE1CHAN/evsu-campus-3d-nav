@@ -1,6 +1,3 @@
--- Adds staff accounts, the change log and the recovery email setting for the admin page to an
--- existing database. Safe to rerun: it only creates missing tables and changes no existing data.
--- Fresh databases receive these tables from database/schema.sql.
 USE evsu_navigator;
 
 CREATE TABLE IF NOT EXISTS admin_accounts (

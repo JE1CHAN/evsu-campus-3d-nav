@@ -1,7 +1,3 @@
--- One-time migration for existing databases.
--- Back up the database first. This migration stops unless both rooms and all
--- faculty room assignments are empty; it never silently discards room data.
--- Run with: mysql -u root -p evsu_navigator < database/migrate_rooms_to_building_directory_rooms.sql
 USE evsu_navigator;
 
 DROP PROCEDURE IF EXISTS migrate_empty_rooms_to_directory;

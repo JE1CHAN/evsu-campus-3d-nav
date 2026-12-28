@@ -1,4 +1,3 @@
-"""Staff admin API tests using the in-memory SQLite fixture from test_api."""
 from datetime import datetime
 
 import pytest
@@ -21,7 +20,7 @@ from app.models.entities import (
 from app.routers import admin_auth
 from app.routers import admin as admin_router
 from app.services import admin_recovery, events_provider, google_calendar
-from tests.test_api import TestSession, client, engine  # noqa: F401
+from tests.test_api import TestSession, client, engine
 
 
 @pytest.fixture()
@@ -759,7 +758,6 @@ def _login(client, username, password):
 
 @pytest.fixture()
 def staff(admin):
-    """Signed in as staff account 1, "maria". `admin` is the same client."""
     app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, admin_password=MAIN_PASSWORD, admin_secret="signing-secret"
     )
@@ -818,7 +816,7 @@ def test_turning_an_account_off_signs_it_out_at_once(staff):
     _login(staff, "admin", MAIN_PASSWORD)
     staff.patch("/api/admin/accounts/1", json={"is_active": True})
     staff.cookies.clear()
-    assert staff.get("/api/admin/me", headers=headers).status_code == 401  # the old sign-in stays dead
+    assert staff.get("/api/admin/me", headers=headers).status_code == 401
     assert _login(staff, "maria", "first-pass").status_code == 200
 
 
@@ -860,10 +858,10 @@ def test_change_log_shows_who_changed_what(staff):
     service = staff.get("/api/admin/services").json()[0]["services"][0]
     body = {key: service[key] for key in ("title", "description", "requirements", "processing_time", "fee_note")}
     path = f"/api/admin/services/{service['id']}"
-    staff.put(path, json=body)  # nothing changed, so nothing is logged
+    staff.put(path, json=body)
     staff.put(path, json={**body, "requirements": ["Student ID"]})
     staff.delete(path)
-    assert staff.put(path, json=body).status_code == 404  # a refused edit is not logged
+    assert staff.put(path, json=body).status_code == 404
 
     _login(staff, "admin", MAIN_PASSWORD)
     staff.post("/api/admin/accounts/1/password", json={"password": "second-pass"})
@@ -898,8 +896,8 @@ def test_account_rules(staff):
         assert staff.post("/api/admin/accounts", json={**new, "username": username}).status_code == status
     assert staff.patch("/api/admin/accounts/0", json={"is_active": False}).status_code == 409
     _login(staff, "ben", "first-pass")
-    assert staff.patch("/api/admin/accounts/2", json={"is_active": False}).status_code == 409  # own
-    assert staff.patch("/api/admin/accounts/0", json={"is_active": False}).status_code == 404  # built in
+    assert staff.patch("/api/admin/accounts/2", json={"is_active": False}).status_code == 409
+    assert staff.patch("/api/admin/accounts/0", json={"is_active": False}).status_code == 404
     assert staff.patch("/api/admin/accounts/1", json={"display_name": " "}).status_code == 422
 
 
@@ -977,11 +975,11 @@ def test_main_admin_changes_the_recovery_email(admin, monkeypatch):
     ]
 
     reset = {"code": codes[0][1], "new_password": "brand-new-pass", "confirm_password": "brand-new-pass"}
-    for email in ("old@example.edu", "new@example.edu"):  # the code sent before the change is dead
+    for email in ("old@example.edu", "new@example.edu"):
         assert admin.post("/api/admin/reset-password", json={**reset, "email": email}).status_code == 400
     for email in ("old@example.edu", "new@example.edu"):
         admin.post("/api/admin/forgot-password", json={"email": email})
     assert [address for address, _ in codes] == ["old@example.edu", "new@example.edu"]
 
-    use("changed-by-the-server-reset")  # the address from .env applies again
+    use("changed-by-the-server-reset")
     assert admin.get(url).json()["email"] == "old@example.edu"

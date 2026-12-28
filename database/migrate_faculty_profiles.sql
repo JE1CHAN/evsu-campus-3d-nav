@@ -1,5 +1,3 @@
--- Add profile detail fields to directory staff and populate Prof. Aseo's profile.
--- Safe to rerun. Apply to an existing database before deploying this version.
 USE evsu_navigator;
 
 DROP PROCEDURE IF EXISTS migrate_faculty_profiles;

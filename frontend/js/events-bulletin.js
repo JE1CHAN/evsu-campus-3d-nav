@@ -299,7 +299,7 @@ export function initEventsBulletin({
       allItems = items;
       loadState = 'ready';
       hasLoadedOnce = true;
-      if (!unchanged) {   // a background refresh must not redraw what someone is reading
+      if (!unchanged) {
         updateBadge(allItems.length);
         renderList();
       }
@@ -310,7 +310,7 @@ export function initEventsBulletin({
     } catch (error) {
       if (error.name === 'AbortError' || currentRequest !== requestId) return;
       console.error('Could not load campus events:', error);
-      if (silent && hasLoadedOnce) return;   // a missed background refresh keeps the current list
+      if (silent && hasLoadedOnce) return;
       if (!hasLoadedOnce) allItems = [];
       loadState = 'error';
       renderList();
@@ -383,7 +383,6 @@ export function initEventsBulletin({
     close,
     isOpen: () => isOpen,
     refresh: () => loadEvents(),
-    /** Up to three events whose title, venue or category contains every word (for the search bar). */
     find(query) {
       const words = query.toLocaleLowerCase().split(/\s+/);
       return allItems.filter((item) => {
