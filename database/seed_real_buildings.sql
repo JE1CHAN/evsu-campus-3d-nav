@@ -14,7 +14,7 @@ DELETE FROM faculty;
 DELETE FROM buildings;
 
 INSERT INTO buildings (name, spline_object_name, description) VALUES
- ('Library',                         'building_library',              NULL),
+ ('LGU Building',                    'building_library',              NULL),
  ('SASO Building',                   'building_saso',                 NULL),
  ('Old Technology Building',         'building_old_technology',       NULL),
  ('Gym',                             'building_gym',                  NULL),
@@ -64,7 +64,7 @@ FROM (
   UNION ALL
   SELECT 'IT Building' AS building_name, 'ITB 205 - Multimedia Room' AS name, '2nd Floor' AS floor, 6 AS display_order
   UNION ALL
-  SELECT 'Library' AS building_name, 'Electronic Room' AS name, '1st Floor' AS floor, 1 AS display_order
+  SELECT 'LGU Building' AS building_name, 'Electronic Room' AS name, '1st Floor' AS floor, 1 AS display_order
   UNION ALL
   SELECT 'Business Management Building' AS building_name, 'Mock Room' AS name, '' AS floor, 1 AS display_order
   UNION ALL
@@ -122,9 +122,11 @@ FROM (
   UNION ALL
   SELECT 'itb-registrar' AS id, 'IT Building' AS building_name, 'Office of the Campus Registrar' AS name, 'Ground Floor' AS floor, 5 AS display_order
   UNION ALL
-  SELECT 'lib-info-desk' AS id, 'Library' AS building_name, 'Information Desk' AS name, '1st Floor' AS floor, 1 AS display_order
+  SELECT 'lib-main' AS id, 'LGU Building' AS building_name, 'Library' AS name, '2nd Floor' AS floor, 0 AS display_order
   UNION ALL
-  SELECT 'lib-librarian' AS id, 'Library' AS building_name, 'Librarian''s Office' AS name, '1st Floor' AS floor, 2 AS display_order
+  SELECT 'lib-info-desk' AS id, 'LGU Building' AS building_name, 'Information Desk' AS name, '1st Floor' AS floor, 1 AS display_order
+  UNION ALL
+  SELECT 'lib-librarian' AS id, 'LGU Building' AS building_name, 'Librarian''s Office' AS name, '1st Floor' AS floor, 2 AS display_order
   UNION ALL
   SELECT 'bmb-clinic' AS id, 'Business Management Building' AS building_name, 'University Clinic' AS name, '' AS floor, 1 AS display_order
   UNION ALL

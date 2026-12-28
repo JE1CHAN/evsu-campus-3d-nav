@@ -87,7 +87,7 @@ FROM (
     '1,2,3,4,5',
     '2nd Floor, Main Reading Hall',
     4,
-    'Library'
+    'LGU Building'
   UNION ALL SELECT
     'department',
     'Department / College Dean''s Office',

@@ -26,6 +26,8 @@ mysql -u root -p evsu_navigator < database/seed_descriptions.sql
 mysql -u root -p evsu_navigator < database/seed_events.sql # tentative offline bulletin sample
 # Existing databases only: let offices close at half past, e.g. 4:30 PM (safe to rerun).
 mysql -u root -p evsu_navigator < database/migrate_office_half_hours.sql
+# Existing databases only: rename the Library building to LGU Building, with the Library on its 2nd floor (safe to rerun).
+mysql -u root -p evsu_navigator < database/rename_library_to_lgu_building.sql
 mysql -u root -p evsu_navigator < database/seed_services.sql # office directory and clearance guide
 
 cp .env.example .env                                  # then fill in DATABASE_URL + GEMINI_API_KEY
@@ -69,6 +71,8 @@ cmd /c "mysql -u root -p evsu_navigator < database\seed_descriptions.sql"
 cmd /c "mysql -u root -p evsu_navigator < database\seed_events.sql"  # tentative offline bulletin sample
 # Existing databases only: let offices close at half past, e.g. 4:30 PM (safe to rerun).
 cmd /c "mysql -u root -p evsu_navigator < database\migrate_office_half_hours.sql"
+# Existing databases only: rename the Library building to LGU Building, with the Library on its 2nd floor (safe to rerun).
+cmd /c "mysql -u root -p evsu_navigator < database\rename_library_to_lgu_building.sql"
 # Seed offices and services after buildings; confirm hours and procedures before kiosk use.
 cmd /c "mysql -u root -p evsu_navigator < database\seed_services.sql"
 
