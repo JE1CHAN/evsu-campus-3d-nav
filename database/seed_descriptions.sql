@@ -1,6 +1,6 @@
 USE evsu_navigator;
 
-UPDATE buildings SET description = 'Campus library with reading areas, books and quiet study spaces for students.' WHERE spline_object_name = 'building_library' AND (description IS NULL OR description = '');
+UPDATE buildings SET description = 'Houses the campus Library on the 2nd floor, with reading areas, books and quiet study spaces for students.' WHERE spline_object_name = 'building_library' AND (description IS NULL OR description = '');
 UPDATE buildings SET description = 'Student Affairs and Services Office. Handles student services, activities and welfare.' WHERE spline_object_name = 'building_saso' AND (description IS NULL OR description = '');
 UPDATE buildings SET description = 'Older technology building with classrooms and workshops for technical subjects.' WHERE spline_object_name = 'building_old_technology' AND (description IS NULL OR description = '');
 UPDATE buildings SET description = 'Covered gymnasium for sports, physical education classes and school events.' WHERE spline_object_name = 'building_gym' AND (description IS NULL OR description = '');

@@ -8,7 +8,7 @@ USE evsu_navigator;
 
 INSERT INTO buildings (name, spline_object_name, description) VALUES
   ('IT Building',             'building_it',      'Houses the computer laboratories and the IT department offices.'),
-  ('Library',                 'building_library', 'Campus library with reading areas and a study room.'),
+  ('LGU Building',            'building_library', 'Houses the campus Library on the 2nd floor, with reading areas, books and quiet study spaces for students.'),
   ('Administration Building', 'building_admin',   'Registrar, cashier, and administrative offices.')
 ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(buildings.id);
 
@@ -18,7 +18,7 @@ FROM (
   SELECT 'IT Building' AS building_name, 'Room 101 - Computer Laboratory 1' AS name, 1 AS sort_order
   UNION ALL SELECT 'IT Building', 'Room 102 - Computer Laboratory 2', 2
   UNION ALL SELECT 'IT Building', 'Room 201 - IT Department Faculty Room', 3
-  UNION ALL SELECT 'Library', 'Room G-01 - Main Reading Area', 1
+  UNION ALL SELECT 'LGU Building', 'Library (2nd Floor) - Main Reading Area', 1
   UNION ALL SELECT 'Administration Building', 'Room 101 - Registrar''s Office', 1
   UNION ALL SELECT 'Administration Building', 'Room 102 - Cashier', 2
 ) AS seed
