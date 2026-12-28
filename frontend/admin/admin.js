@@ -4,6 +4,8 @@
  * Staff can: add / edit / hide / delete events; add / edit / delete rooms and MOVE a room or office
  * to another building; rename a building and edit its description; add / edit / delete services;
  * edit office hours and locations; edit the clearance guide.
+ * Rooms, buildings, accounts and the change log are for the main admin only. The server enforces
+ * this; here the buttons are only left out.
  * All text from the server goes in with textContent, never as HTML.
  */
 import { icon, hydrateIcons } from '../js/icons.js';
@@ -325,6 +327,9 @@ const manilaTimestamp = (value) => new Date(`${value}:00+08:00`).getTime();
 // --- views ---------------------------------------------------------------------------------
 const view = $('#view');
 let current = 'overview';
+let me = null;                                 // {username, display_name, role} of who is signed in
+const isMain = () => me?.role === 'main_admin';
+const roleName = (role) => (role === 'main_admin' ? 'Main admin' : 'Staff');
 let showRun = 0;                               // only the newest show() may draw
 let buildingsCache = [];
 let serviceOfficeId = null;
@@ -438,7 +443,7 @@ function segments(label, options, selected, choose) {
 }
 
 const views = {
-  overview: viewOverview, events: viewEvents, rooms: viewRooms, buildings: viewBuildings, services: viewServices,
+  overview: viewOverview, events: viewEvents, rooms: viewRooms, buildings: viewBuildings, services: viewServices, accounts: viewAccounts,
 };
 /** Load a tab and draw it. Reloading the tab you are on keeps the old content until the new one is ready. */
 async function show(name) {
@@ -566,7 +571,8 @@ function directoryCards(rooms, offices) {
   const fill = el('span'); fill.style.width = `${(listed.length / Math.max(1, counted.length)) * 100}%`; meter.append(fill);
   const text = el('p', 'meter-text'); text.append(el('strong', undefined, `${listed.length} of ${counted.length}`), ' buildings have rooms or offices listed');
   cover.append(coverHead, meter, text);
-  if (missing.length) {
+  if (missing.length && !isMain()) cover.append(el('p', 'muted small', `Nothing listed yet: ${missing.map((b) => b.name).join(', ')}.`));
+  else if (missing.length) {
     const chips = el('ul', 'chips');
     for (const b of missing) {
       const chip = withIcon('plus', b.name, 'chip', 16); chip.setAttribute('aria-label', `Add rooms to ${b.name}`);
@@ -793,7 +799,7 @@ async function viewKioskDirectory() {
     ? { title: 'Rooms', columns: ['Room', 'Building', 'Floor', 'Staff'], row: directoryRoomCells, empty: where ? `No rooms listed for ${where} yet.` : 'No rooms listed yet.' }
     : { title: 'Offices', columns: ['Office', 'Building', 'Floor', 'Staff'], row: directoryOfficeCells, empty: where ? `No offices listed for ${where} yet.` : 'No offices listed yet.' };
   return [
-    pageHead('Rooms & offices', 'These rooms, offices, floors, and staff appear in the kiosk building panel.', add),
+    pageHead('Rooms & offices', `These rooms, offices, floors, and staff appear in the kiosk building panel.${isRoomSection && !isMain() ? ' Only the main admin can change rooms.' : ''}`, ...(isRoomSection && !isMain() ? [] : [add])),
     directorySectionTabs(),
     tableCard({ ...card, items, side: [filter] }),
   ];
@@ -807,7 +813,7 @@ const directorySectionTabs = () => segments('Kiosk directory', [['rooms', 'Rooms
 
 function directoryRoomCells(room) {
   const actions = el('div', 'row__actions');
-  actions.append(editButton(room.name, () => editDirectoryRoom(room)), deleteButton(room.name, async () => {
+  if (isMain()) actions.append(editButton(room.name, () => editDirectoryRoom(room)), deleteButton(room.name, async () => {
     if (!await confirmDialog({
       title: 'Remove this kiosk room?',
       text: `"${room.name}" will be removed from the kiosk building panel.`,
@@ -1040,7 +1046,9 @@ async function editDirectoryStaff(office, member) {
 // ---- Buildings ----
 async function viewBuildings() {
   return [
-    pageHead('Buildings', 'Rename a building or change its description. The map keeps working after a rename, because it finds each building by its 3D object, not its name.'),
+    pageHead('Buildings', isMain()
+      ? 'Rename a building or change its description. The map keeps working after a rename, because it finds each building by its 3D object, not its name.'
+      : 'The buildings on the kiosk map. Only the main admin can change them.'),
     tableCard({
       title: 'All buildings',
       columns: ['Building', 'Description', 'Rooms', '3D map'],
@@ -1052,7 +1060,7 @@ async function viewBuildings() {
 }
 function buildingCells(b) {
   const actions = el('div', 'row__actions');
-  actions.append(editButton(b.name, () => editBuilding(b)));
+  if (isMain()) actions.append(editButton(b.name, () => editBuilding(b)));
   const link = b.spline_object_name ? status('ok', 'Linked') : status('off', 'Not linked');
   link.title = b.spline_object_name ? `3D object: ${b.spline_object_name}` : 'Not linked to the 3D map';
   return [named('building-2', b.name), b.description ? el('p', 'clamp', b.description) : '', String(b.room_count), link, actions];
@@ -1373,6 +1381,175 @@ async function editGuideStep(guide, offices, index) {
   if (saved) { toast(step ? 'Step saved.' : 'Step added.'); show('services'); }
 }
 
+// ---- Accounts and change log (main admin) ----
+let accountSection = 'accounts';
+let logUsername = '';
+const accountSectionTabs = () => segments('Accounts', [['accounts', 'Accounts'], ['log', 'Change log']], accountSection, (section) => {
+  accountSection = section; show('accounts');
+});
+const passwordProblem = (field, value) => (value.length < 8 ? { field, message: 'Use at least 8 characters.' } : null);
+
+async function viewAccounts() {
+  return accountSection === 'log' ? viewLog() : viewAccountList();
+}
+
+async function viewAccountList() {
+  const accounts = await api('GET', '/accounts');
+  const add = withIcon('plus', 'Add account', 'btn btn--solid');
+  add.addEventListener('click', () => editAccount());
+  return [
+    pageHead('Accounts', 'Give each person their own account, so the change log shows who made each edit. Turning an account off signs it out at once.', add),
+    accountSectionTabs(),
+    tableCard({ title: 'Accounts', columns: ['Name', 'Username', 'Role', 'Status'], items: accounts, row: accountCells }),
+  ];
+}
+
+function accountCells(account) {
+  const actions = el('div', 'row__actions');
+  const own = account.username === me.username;
+  if (account.id && !own) {
+    const reset = withIcon('key-round', 'Reset password', 'btn btn--small', 16);
+    reset.setAttribute('aria-label', `Reset the password of ${account.display_name}`);
+    reset.addEventListener('click', () => resetAccountPassword(account));
+    const power = el('button', 'btn btn--small', account.is_active ? 'Turn off' : 'Turn on'); power.type = 'button';
+    power.setAttribute('aria-label', `${power.textContent} the account of ${account.display_name}`);
+    power.addEventListener('click', () => switchAccount(account));
+    actions.append(editButton(account.display_name, () => editAccount(account)), reset, power);
+  }
+  const note = [own && 'You', !account.id && 'Built in, cannot be turned off'].filter(Boolean).join(' · ');
+  return [
+    named('user-cog', account.display_name, note), account.username, roleName(account.role),
+    account.is_active ? status('ok', 'Can sign in') : status('off', 'Turned off'), actions,
+  ];
+}
+
+async function editAccount(account) {
+  const saved = await formDialog({
+    title: account ? `Edit ${account.username}` : 'Add account',
+    okLabel: account ? 'Save changes' : 'Add account',
+    fields: [
+      { name: 'display_name', label: 'Full name', maxlength: 120, value: account?.display_name, autocomplete: 'off' },
+      ...(account ? [] : [{ name: 'username', label: 'Username', maxlength: 32, autocomplete: 'off', hint: 'For signing in, such as "maria.santos". It cannot be changed later.' }]),
+      {
+        name: 'role', label: 'Role', type: 'select', value: account?.role ?? 'staff',
+        options: [{ value: 'staff', label: 'Staff' }, { value: 'main_admin', label: 'Main admin' }],
+        hint: 'Staff edit events, offices, services and staff lists. A main admin can also edit rooms and buildings, manage accounts and see the change log.',
+      },
+      ...(account ? [] : [{ name: 'password', label: 'First password', maxlength: 128, autocomplete: 'off', hint: 'At least 8 characters. Give it to them privately and ask them to change it with the Password button.' }]),
+    ],
+    validate: (v) => {
+      if (!v.display_name.trim()) return { field: 'display_name', message: 'Enter the person’s name.' };
+      if (account) return null;
+      if (!/^[a-z0-9._-]{3,32}$/i.test(v.username.trim())) return { field: 'username', message: 'Use 3 to 32 letters, numbers, dots, dashes or underscores.' };
+      return passwordProblem('password', v.password);
+    },
+    submit: (v) => (account ? api('PATCH', `/accounts/${account.id}`, v) : api('POST', '/accounts', v)),
+  });
+  if (saved) { toast(account ? 'Account saved.' : 'Account added.'); show('accounts'); }
+}
+
+async function resetAccountPassword(account) {
+  const saved = await formDialog({
+    title: `Reset password for ${account.display_name}`, okLabel: 'Reset password',
+    fields: [{ name: 'password', label: 'New password', maxlength: 128, autocomplete: 'off', hint: 'At least 8 characters. They are signed out everywhere and must use this password.' }],
+    validate: (v) => passwordProblem('password', v.password),
+    submit: (v) => api('POST', `/accounts/${account.id}/password`, v),
+  });
+  if (saved) toast('Password reset.');
+}
+
+async function switchAccount(account) {
+  if (account.is_active && !await confirmDialog({
+    title: 'Turn off this account?',
+    text: `${account.display_name} is signed out at once and cannot sign in until you turn the account on again. Their past edits stay in the change log.`,
+    okLabel: 'Turn off account',
+  })) return;
+  try {
+    await api('PATCH', `/accounts/${account.id}`, { is_active: !account.is_active });
+    toast(account.is_active ? 'Account turned off.' : 'Account turned on.');
+    show('accounts');
+  } catch (error) { toast(error.message, 'error'); }
+}
+
+const LOG_PAGE = 100;                          // the server sends this many entries at a time
+async function viewLog(entries = []) {
+  const query = new URLSearchParams();
+  if (logUsername) query.set('username', logUsername);
+  if (entries.length) query.set('before', entries.at(-1).id);
+  const [accounts, page] = await Promise.all([api('GET', '/accounts'), api('GET', `/log?${query}`)]);
+  const all = [...entries, ...page];
+
+  const filter = el('div', 't-input control control--filter');
+  const select = el('select'); select.id = 'log-filter'; select.setAttribute('aria-label', 'Show changes by');
+  for (const [value, text] of [['', 'Everyone'], ...accounts.map((a) => [a.username, a.id ? `${a.display_name} (${a.username})` : a.display_name])]) {
+    const option = el('option', undefined, text); option.value = value; select.append(option);
+  }
+  select.value = logUsername;
+  select.addEventListener('change', () => { logUsername = select.value; show('accounts'); });
+  filter.append(select);
+
+  const nodes = [
+    pageHead('Change log', 'Who changed what, newest first. Open an entry to see the text before and after.'),
+    accountSectionTabs(),
+    tableCard({ title: 'Changes', columns: ['Change', 'By', 'When', 'Details'], items: all, row: logCells, side: [filter], empty: 'No changes recorded yet.' }),
+  ];
+  if (!all.length) nodes[2].querySelector('.card__tools').replaceChildren(filter);
+  if (page.length === LOG_PAGE) {
+    const more = withIcon('chevron-down', 'Show older changes'); more.id = 'log-more';
+    more.addEventListener('click', async () => {
+      more.disabled = true;
+      const run = showRun;                     // another tab may be opened meanwhile
+      try { const next = await viewLog(all); if (run === showRun) mount(...next); }
+      catch (error) { more.disabled = false; toast(error.message, 'error'); }
+    });
+    nodes.push(more);
+  }
+  return nodes;
+}
+
+const LOG_ICONS = { Added: 'plus', Edited: 'pencil', Deleted: 'trash-2' };
+function logCells(entry) {
+  const at = asDate(entry.created_at);
+  let details = '';
+  if (entry.changes.length) {
+    details = el('details', 'changes');
+    const summary = el('summary', undefined, entry.changes.map((c) => c.field).join(', '));
+    const list = el('dl');
+    for (const change of entry.changes) {
+      const group = el('div'); group.append(el('dt', undefined, change.field));
+      for (const [word, text] of [['Before: ', change.from], ['After: ', change.to]]) {
+        // An added item has no "before" and a deleted one no "after".
+        if (!text && entry.action !== 'Edited') continue;
+        const dd = el('dd'); dd.append(el('span', undefined, word), text || '(empty)'); group.append(dd);
+      }
+      list.append(group);
+    }
+    details.append(summary, list);
+  }
+  return [
+    named(LOG_ICONS[entry.action] ?? 'key-round', entry.item_name, LOG_ICONS[entry.action] ? `${entry.action} ${entry.item_type}` : entry.action),
+    lines(entry.display_name, entry.username), lines(fmtDate.format(at), fmtTime.format(at)), details, '',
+  ];
+}
+
+$('#own-password').addEventListener('click', async () => {
+  const saved = await formDialog({
+    title: 'Change my password', okLabel: 'Change password',
+    fields: [
+      { name: 'current_password', label: 'Current password', type: 'password', maxlength: 200, autocomplete: 'current-password' },
+      { name: 'new_password', label: 'New password', type: 'password', maxlength: 128, autocomplete: 'new-password', hint: 'At least 8 characters. Other devices signed in with this account are signed out.' },
+      { name: 'confirm', label: 'Confirm new password', type: 'password', maxlength: 128, autocomplete: 'new-password' },
+    ],
+    validate: (v) => {
+      if (!v.current_password) return { field: 'current_password', message: 'Enter your current password.' };
+      if (v.confirm !== v.new_password) return { field: 'confirm', message: 'The passwords do not match.' };
+      return passwordProblem('new_password', v.new_password);
+    },
+    submit: (v) => api('POST', '/me/password', { current_password: v.current_password, new_password: v.new_password }),
+  });
+  if (saved) toast('Password changed.');
+});
+
 // --- campus clock ----------------------------------------------------------------------------
 const clockFormat = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
 const tick = () => { $('#clock-time').textContent = clockFormat.format(new Date()); };
@@ -1386,7 +1563,9 @@ tabs.forEach((tab, i) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const next = tabs[(i + step + tabs.length) % tabs.length];
+    let at = i;
+    do at = (at + step + tabs.length) % tabs.length; while (tabs[at].hidden);
+    const next = tabs[at];
     next.focus(); show(next.dataset.view);
   });
 });
@@ -1418,7 +1597,7 @@ function showLogin(off = false) {
   setLoginOff(off);
   $('#login-password').value = '';
   clearFeedback($('#login-status'));
-  $('#login-password').focus();
+  ($('#login-username').value ? $('#login-password') : $('#login-username')).focus();
 }
 function showExpired() {
   dialogParked = dialogParked || dialog.open;
@@ -1438,18 +1617,28 @@ function showReset(email) {
   $('#reset-email').value = email;
   $('#reset-code').focus();
 }
-async function showApp() {
+async function showApp(admin) {
+  if (me && me.username !== admin.username) {  // someone else signed in on this page: start clean
+    current = 'overview'; view.replaceChildren(); logUsername = '';
+    if (dialogParked) { dialogParked = false; dialogDone?.(null); dialogDone = null; dialogSubmit = null; }
+  }
+  me = admin;
+  $('#who').textContent = me.display_name === roleName(me.role) ? me.display_name : `${me.display_name} · ${roleName(me.role)}`;
+  $('#tab-accounts').hidden = !isMain();
+  if (!isMain() && current === 'accounts') current = 'overview';
   loginBox.hidden = true; shell.hidden = false;
   show(current);
   if (dialogParked) { dialogParked = false; openDialog(); }
 }
 $('#login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const wrap = event.target.querySelector('.t-input-wrap');
+  const wrap = $('#login-password-wrap');
+  const username = $('#login-username').value.trim();
   const password = $('#login-password').value;
+  if (!username) { showFieldError($('#login-username-wrap'), 'Enter your username.'); return; }
   if (!password) { showFieldError(wrap, 'Enter the password.'); return; }
   const button = $('#login-submit'); button.disabled = true;
-  try { await api('POST', '/login', { password }); showApp(); }
+  try { showApp(await api('POST', '/login', { username, password })); }
   catch (error) {
     if (error.status === 503) setLoginOff(true);
     showFieldError(wrap, error.message);
@@ -1507,7 +1696,7 @@ $('#reset-form').addEventListener('submit', async (event) => {
       confirm_password: confirmation,
     });
     showLogin();
-    setFeedback($('#login-status'), 'Password reset. Sign in with your new password.', 'success');
+    setFeedback($('#login-status'), 'Password reset. Sign in as "admin" with your new password.', 'success');
   } catch (error) {
     setFeedback($('#reset-status'), error.message, 'error');
   } finally { button.disabled = false; }
@@ -1521,7 +1710,7 @@ $('#logout').addEventListener('click', async () => {
 async function start(keepSignIn) {
   try {
     if (!keepSignIn) await api('POST', '/logout');
-    await api('GET', '/me'); showApp();
+    showApp(await api('GET', '/me'));
   } catch (error) { if (error.status !== 401) showLogin(error.status === 503); }
 }
 start(performance.getEntriesByType('navigation')[0]?.type === 'reload');

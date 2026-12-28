@@ -19,9 +19,14 @@
     <div class="login__mascot" id="login-mascot" aria-hidden="true"></div>
     <form class="login__form" id="login-form" novalidate>
       <h1>Campus admin</h1>
-      <p class="muted">For SASO and campus staff. Sign in to add events and update rooms.</p>
+      <p class="muted">For SASO and campus staff. Sign in with your own account.</p>
       <p class="login__status" id="login-status" role="status" aria-live="polite" hidden></p>
-      <div class="t-input-wrap field">
+      <div class="t-input-wrap field" id="login-username-wrap">
+        <label for="login-username">Username</label>
+        <div class="t-input control"><input id="login-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></div>
+        <p class="t-error-msg field__error" role="alert"></p>
+      </div>
+      <div class="t-input-wrap field" id="login-password-wrap">
         <label for="login-password">Password</label>
         <div class="t-input control"><input id="login-password" name="password" type="password" autocomplete="current-password"></div>
         <p class="t-error-msg field__error" role="alert"></p>
@@ -35,8 +40,9 @@
     </form>
 
     <form class="login__form" id="forgot-form" novalidate hidden>
-      <h1>Reset admin password</h1>
-      <p class="muted">Enter the recovery email configured for this admin account. If it matches, we will send a 6-digit verification code.</p>
+      <h1>Forgot your password?</h1>
+      <p class="muted"><strong>Staff:</strong> ask the main admin to reset it for you.</p>
+      <p class="muted"><strong>Main admin:</strong> enter the recovery email set up for the &ldquo;admin&rdquo; account. If it matches, we will send a 6-digit verification code.</p>
       <div class="t-input-wrap field" id="forgot-email-wrap">
         <label for="forgot-email">Recovery email</label>
         <div class="t-input control"><input id="forgot-email" name="email" type="email" autocomplete="email" maxlength="254"></div>
@@ -77,13 +83,14 @@
 <!-- ============ App ============ -->
 <div class="shell" id="shell" hidden>
   <header class="top">
-    <p class="brand"><img src="../assets/agila_favicon.png" width="36" height="36" alt="">E-KLIK admin</p>
+    <p class="brand"><img src="../assets/agila_favicon.png" width="36" height="36" alt=""><span>E-KLIK admin<small id="who"></small></span></p>
     <div class="tabs" role="tablist" aria-label="What to edit">
       <button class="tab" role="tab" id="tab-overview" aria-controls="view" aria-selected="true" data-view="overview"><span data-icon="layout-grid" data-icon-size="20"></span>Overview</button>
       <button class="tab" role="tab" id="tab-events" aria-controls="view" aria-selected="false" data-view="events" tabindex="-1"><span data-icon="calendar" data-icon-size="20"></span>Events</button>
       <button class="tab" role="tab" id="tab-rooms" aria-controls="view" aria-selected="false" data-view="rooms" tabindex="-1"><span data-icon="door-open" data-icon-size="20"></span><span>Rooms<span class="tab__more"> &amp; offices</span></span></button>
       <button class="tab" role="tab" id="tab-buildings" aria-controls="view" aria-selected="false" data-view="buildings" tabindex="-1"><span data-icon="building-2" data-icon-size="20"></span>Buildings</button>
       <button class="tab" role="tab" id="tab-services" aria-controls="view" aria-selected="false" data-view="services" tabindex="-1"><span data-icon="clipboard-list" data-icon-size="20"></span>Services</button>
+      <button class="tab" role="tab" id="tab-accounts" aria-controls="view" aria-selected="false" data-view="accounts" tabindex="-1" hidden><span data-icon="user-cog" data-icon-size="20"></span>Accounts</button>
     </div>
     <p class="clock"><span data-icon="clock-3" data-icon-size="20"></span><span><span id="clock-time"></span><small>Campus time</small></span></p>
   </header>
@@ -95,6 +102,7 @@
     </div>
     <div class="rail__group">
       <a class="rail__btn" href="../" title="Back to kiosk" aria-label="Back to kiosk"><span data-icon="map" data-icon-size="20"></span><span class="rail__label">Kiosk</span></a>
+      <button class="rail__btn" id="own-password" type="button" title="Change my password" aria-label="Change my password"><span data-icon="key-round" data-icon-size="20"></span><span class="rail__label">Password</span></button>
       <button class="rail__btn" id="logout" type="button" title="Sign out" aria-label="Sign out"><span data-icon="log-out" data-icon-size="20"></span><span class="rail__label">Sign out</span></button>
     </div>
   </aside>

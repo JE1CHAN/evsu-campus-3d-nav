@@ -233,6 +233,35 @@ class AdminCredential(Base):
     )
 
 
+class AdminAccount(Base):
+    """A person's own sign-in. The built-in "admin" is not here: see AdminCredential and .env."""
+
+    __tablename__ = "admin_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(32), unique=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(16), default="staff")
+    password_hash: Mapped[str] = mapped_column(String(512))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Raised to sign the account out everywhere.
+    auth_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AdminChangeLog(Base):
+    __tablename__ = "admin_change_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)  # UTC
+    # Copies, so an entry still reads right after the account or item changes.
+    username: Mapped[str] = mapped_column(String(32), index=True)
+    display_name: Mapped[str] = mapped_column(String(120))
+    action: Mapped[str] = mapped_column(String(40))
+    item_type: Mapped[str] = mapped_column(String(40))
+    item_name: Mapped[str] = mapped_column(String(255))
+    changes: Mapped[list[dict[str, str]]] = mapped_column(JSON)
+
+
 class AdminPasswordReset(Base):
     __tablename__ = "admin_password_reset_tokens"
 

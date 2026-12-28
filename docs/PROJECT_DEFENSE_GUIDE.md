@@ -143,7 +143,10 @@ External integrations require valid server-side configuration and appropriate ac
 ### Controls implemented in the application
 
 - Admin endpoints are protected by a signed, expiring session cookie after login. The cookie is `HttpOnly` and `SameSite=Strict`; the `Secure` flag is enabled when requests use HTTPS.
-- The initial admin password comes from server configuration and is checked with a constant-time comparison. After an email reset, the replacement is stored as a salted PBKDF2 hash in the database; it takes precedence over the configured bootstrap password.
+- Each person has their own account. A main admin adds accounts, turns them off (which signs them out at once), resets passwords and reads the change log. Staff can edit only events, offices, services, the clearance guide and staff lists. The server checks the role on every request.
+- The change log records which account made each change, with the values before and after. It is written in the same database transaction as the change. For Google Calendar events it records only the values sent.
+- Account passwords are stored as salted PBKDF2 hashes. The built-in `admin` account cannot be turned off from the page, and its password can be reset on the server if nobody can sign in.
+- The initial `admin` password comes from server configuration and is checked with a constant-time comparison. After an email reset, the replacement is stored as a salted PBKDF2 hash in the database; it takes precedence over the configured bootstrap password.
 - Password recovery emails a 6-digit code to the configured recovery email. The database stores only an HMAC hash, the code expires after 10 minutes, and five failed verification attempts invalidate it. SMTP and an independent `ADMIN_SECRET` must be configured on the server. Resetting the password increments the auth version and invalidates existing sessions.
 - Five failed login attempts from an IP address trigger a five-minute in-process lockout. Reset requests are limited to three per IP in a 15-minute in-process window.
 - Request schemas validate fields and lengths. SQLAlchemy binds query values rather than concatenating user input into SQL.
@@ -153,7 +156,7 @@ External integrations require valid server-side configuration and appropriate ac
 ### Limits and deployment responsibilities
 
 - Chat is a public, unauthenticated endpoint. It accepts 30 questions per minute from one network address, counted in process, and answers 429 above that. This is not a daily cap, so a public deployment should also set a Gemini quota or budget limit and monitor use.
-- Admin access uses a shared password rather than individual accounts and roles. The failed-login counter is in memory, so a restart clears it and separate worker processes do not share it.
+- There is no two-step login and no automatic database backup. The change log shows the old values of a wrong edit, but it does not restore them. The failed-login counter is in memory, so a restart clears it and separate worker processes do not share it.
 - The recovery email and SMTP service are operational dependencies. Keep the recovery inbox monitored and SMTP credentials private; the in-process reset-request limit is not shared across workers.
 - Email recovery requires the `admin_credentials` and `admin_password_reset_tokens` tables. Apply or rerun `database/add_admin_password_recovery.sql` on an existing database before enabling code verification.
 - The application does not itself set HSTS or a Content Security Policy. Use HTTPS at the deployment reverse proxy and configure HSTS there after HTTPS is established; do not claim these headers are already supplied by this app.
@@ -223,8 +226,11 @@ The building directory answers “who or what is located in this building?” Th
 **What happens if Gemini or the calendar is unavailable?**  
 Gemini failures are returned as an explicit service error; the mock chat provider supports development and demos without Gemini. If a remote calendar feed fails, the events provider can serve locally saved events.
 
+**What if a staff member is replaced, hacked or locked out?**  
+Replaced: the main admin turns off the old account and adds the new person. Hacked: the main admin turns the account off, which signs it out at once, and the change log shows what it edited. Locked out: the main admin resets the password. If the main admin is locked out, the person in charge of the server resets the built-in `admin` password there.
+
 **What are the main security limitations?**  
-Admin uses one shared configured password, while public chat has no login and can consume AI quota within its per-address limit. Production should use HTTPS, carefully protected server-side credentials, monitoring and a Gemini quota or budget limit.
+Admin has personal accounts and roles but no two-step login, while public chat has no login and can consume AI quota within its per-address limit. Production should use HTTPS, carefully protected server-side credentials, monitoring and a Gemini quota or budget limit.
 
 ## 11. Technical terms in plain language
 

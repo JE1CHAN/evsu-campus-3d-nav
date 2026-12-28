@@ -109,7 +109,7 @@ evsu-campus-navigator/
 │   │   ├── chat.py          # POST /api/chat           (RAG endpoint)
 │   │   ├── buildings.py     # GET  /api/buildings...   (3D map data)
 │   │   ├── admin.py         # password-protected staff editing API
-│   │   ├── admin_auth.py    # signed admin sessions and login lockout
+│   │   ├── admin_auth.py    # signed admin sessions, roles and login lockout
 │   │   ├── events.py        # GET  /api/events         (local / SASO bulletin)
 │   │   ├── services.py      # GET  /api/services       (offices and guides)
 │   │   ├── search.py        # GET  /api/search?q=      (search bar: everything but events)
@@ -118,6 +118,7 @@ evsu-campus-navigator/
 │   │   ├── retrieval.py     # R: query MySQL for relevant records
 │   │   ├── local_words.py   # Tagalog, Waray and Cebuano words AGILA understands
 │   │   ├── llm.py           # A+G: build prompt, call Gemini
+│   │   ├── change_log.py    # who changed what on the admin page
 │   │   ├── rate_limit.py    # per-address limit for chat and admin password recovery
 │   │   └── events_provider.py # local fallback and optional SASO calendar feeds
 │   └── ml/
@@ -255,6 +256,29 @@ half past. The Clearance guide section edits the guide's title, summary and step
 Directory faculty and staff profiles are clickable in the building panel; admins can edit
 specializations and educational background as separate lists.
 
+### Accounts, roles and the change log
+
+- **`admin` (built in):** a main admin whose password is `ADMIN_PASSWORD`, or the one saved later from
+  the page. It cannot be turned off, so there is always a way in. Keep it with the office in charge.
+- **Main admin:** edits everything, adds accounts, turns them off or on, resets passwords and reads the change log.
+- **Staff:** edit events, offices, services, the clearance guide and staff lists. They can see rooms
+  and buildings but not change them.
+
+Turning an account off or resetting its password signs it out at once. Everyone can change their own
+password with the Password button. The change log keeps the values before and after each edit; for
+Google Calendar events it keeps only the values sent, or the event ID for a deletion.
+
+**Upgrading from the shared password:** back up the database, set `ADMIN_SECRET` in `.env` if it is
+empty, run `database/add_admin_accounts.sql` (it adds two tables and changes no existing data), and
+restart. Sign in as `admin` with the password you already use, add an account for each person, then
+change the `admin` password, because everyone who knew the shared one could still use it.
+
+**Locked out of `admin`:** set a new `ADMIN_PASSWORD` and `ADMIN_SECRET` in `.env`, run
+`DELETE FROM admin_credentials; DELETE FROM admin_password_reset_tokens;`, and restart. This signs
+everyone out and keeps the other accounts. After a break-in, also turn off any account you do not recognize.
+
+### Setup
+
 1. For a new database, run `database/schema.sql`. For an existing database, run
    `database/admin.sql` to add the event visibility column (safe to rerun).
    Before deploying this version to an existing database, back it up and run
@@ -263,10 +287,12 @@ specializations and educational background as separate lists.
    migration instead of dropping those records. Existing databases must also run
    `database/migrate_faculty_profiles.sql` to add the profile-detail columns before deployment.
    Run or rerun `database/add_admin_password_recovery.sql` to add the recovery tables and code
-   attempt counter (safe to rerun).
+   attempt counter (safe to rerun). Run `database/add_admin_accounts.sql` to add the account and
+   change log tables (safe to rerun).
 2. Set `ADMIN_PASSWORD` in `.env` to a long, unique bootstrap password. The admin API remains
    disabled when it is empty and no reset password has been saved. Set `ADMIN_SECRET` to a long,
-   random secret to independently sign session cookies; it is required for email recovery.
+   random secret to independently sign session cookies; it is required for email recovery and
+   for adding accounts.
    Every new visit to `/admin` asks for the password; refreshing the page does not. A page left
    open is signed out after `ADMIN_SESSION_HOURS` (8 by default).
 3. To enable **Forgot password?**, configure `ADMIN_RECOVERY_EMAIL`, `ADMIN_SMTP_HOST` and
