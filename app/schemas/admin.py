@@ -1,8 +1,10 @@
 """Request and response models for the staff admin API."""
-from datetime import datetime
-from typing import Literal
+import re
+from datetime import datetime, timezone
+from typing import Annotated, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -21,6 +23,7 @@ def _clean(value: str | None) -> str | None:
 
 
 class LoginIn(BaseModel):
+    username: str = Field(max_length=64)
     password: str = Field(max_length=200)
 
 
@@ -50,6 +53,81 @@ class AdminPasswordResetIn(AdminPasswordResetRequestIn):
         if self.new_password != self.confirm_password:
             raise ValueError("The password confirmation does not match.")
         return self
+
+
+Role = Literal["main_admin", "staff"]
+
+
+def _need_display_name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Enter the person's name.")
+    return value
+
+
+DisplayName = Annotated[str, Field(max_length=120), AfterValidator(_need_display_name)]
+NewPassword = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+class MeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    username: str
+    display_name: str
+    role: Role
+
+
+class AccountOut(MeOut):
+    id: int
+    is_active: bool
+
+
+class AccountIn(BaseModel):
+    username: str = Field(max_length=64)
+    display_name: DisplayName
+    role: Role = "staff"
+    password: NewPassword
+
+    @field_validator("username")
+    @classmethod
+    def valid_username(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[a-z0-9._-]{3,32}", value):
+            raise ValueError("Use 3 to 32 letters, numbers, dots, dashes or underscores.")
+        return value
+
+
+class AccountPatch(BaseModel):
+    display_name: DisplayName | None = None
+    role: Role | None = None
+    is_active: bool | None = None
+
+
+class AccountPasswordIn(BaseModel):
+    password: NewPassword
+
+
+class OwnPasswordIn(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: NewPassword
+
+
+class ChangeLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    username: str
+    display_name: str
+    action: str
+    item_type: str
+    item_name: str
+    changes: list[dict[str, str]]
+
+    @field_validator("created_at")
+    @classmethod
+    def stored_as_utc(cls, value: datetime) -> datetime:
+        return value.replace(tzinfo=timezone.utc)
 
 
 class BuildingPatch(BaseModel):

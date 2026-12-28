@@ -232,3 +232,32 @@ CREATE TABLE IF NOT EXISTS admin_password_reset_tokens (
   PRIMARY KEY (token_hash),
   KEY idx_admin_password_reset_expires (expires_at)
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 11. admin accounts and change log
+--     The built-in "admin" sign-in is not a row here; see section 10 and .env.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admin_accounts (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username      VARCHAR(32)  NOT NULL,
+  display_name  VARCHAR(120) NOT NULL,
+  role          VARCHAR(16)  NOT NULL DEFAULT 'staff',
+  password_hash VARCHAR(512) NOT NULL,
+  is_active     TINYINT(1)   NOT NULL DEFAULT 1,
+  auth_version  INT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_admin_accounts_username (username)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS admin_change_log (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  created_at   DATETIME     NOT NULL,
+  username     VARCHAR(32)  NOT NULL,
+  display_name VARCHAR(120) NOT NULL,
+  action       VARCHAR(40)  NOT NULL,
+  item_type    VARCHAR(40)  NOT NULL,
+  item_name    VARCHAR(255) NOT NULL,
+  changes      JSON         NOT NULL,
+  PRIMARY KEY (id),
+  KEY idx_admin_change_log_username (username)
+) ENGINE=InnoDB;

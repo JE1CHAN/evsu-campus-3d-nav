@@ -6,8 +6,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import ProgrammingError
 
 from app.config import Settings, get_settings
+from app.database import get_db
 from app.main import app
 from app.models.entities import (
+    AdminChangeLog,
     AdminCredential,
     AdminPasswordReset,
     Building,
@@ -19,7 +21,7 @@ from app.models.entities import (
 from app.routers import admin_auth
 from app.routers import admin as admin_router
 from app.services import admin_recovery, events_provider, google_calendar
-from tests.test_api import TestSession, client  # noqa: F401
+from tests.test_api import TestSession, client, engine  # noqa: F401
 
 
 @pytest.fixture()
@@ -29,7 +31,7 @@ def admin(client):
     )
     admin_auth._fails.clear()
     response = client.post(
-        "/api/admin/login", json={"password": "correct horse battery"}
+        "/api/admin/login", json={"username": "admin", "password": "correct horse battery"}
     )
     assert response.status_code == 200
     yield client
@@ -40,7 +42,7 @@ def admin(client):
 def test_admin_is_disabled_without_password(client):
     app.dependency_overrides[get_settings] = lambda: Settings(admin_password="")
     assert client.get("/api/admin/me").status_code == 503
-    assert client.post("/api/admin/login", json={"password": "x"}).status_code == 503
+    assert client.post("/api/admin/login", json={"username": "admin", "password": "x"}).status_code == 503
     app.dependency_overrides.pop(get_settings, None)
 
 
@@ -66,8 +68,8 @@ def test_login_is_required_and_lockout_applies(client):
     assert client.get("/api/admin/directory/rooms").status_code == 401
     assert client.get("/api/admin/services").status_code == 401
     for _ in range(admin_auth.MAX_FAILS):
-        assert client.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
-    assert client.post("/api/admin/login", json={"password": "secret"}).status_code == 429
+        assert client.post("/api/admin/login", json={"username": "admin", "password": "wrong"}).status_code == 401
+    assert client.post("/api/admin/login", json={"username": "admin", "password": "secret"}).status_code == 429
     admin_auth._fails.clear()
     app.dependency_overrides.pop(get_settings, None)
 
@@ -105,7 +107,7 @@ def test_email_password_reset_changes_password_and_invalidates_sessions(client, 
     )
     try:
         assert client.post(
-            "/api/admin/login", json={"password": "correct horse battery"}
+            "/api/admin/login", json={"username": "admin", "password": "correct horse battery"}
         ).status_code == 200
         old_cookie = client.cookies.get(admin_auth.COOKIE)
 
@@ -162,11 +164,11 @@ def test_email_password_reset_changes_password_and_invalidates_sessions(client, 
         client.cookies.set(admin_auth.COOKIE, old_cookie)
         assert client.get("/api/admin/me").status_code == 401
         assert client.post(
-            "/api/admin/login", json={"password": "correct horse battery"}
+            "/api/admin/login", json={"username": "admin", "password": "correct horse battery"}
         ).status_code == 401
         assert client.post(
             "/api/admin/login",
-            json={"password": reset_body["new_password"]},
+            json={"username": "admin", "password": reset_body["new_password"]},
         ).status_code == 200
     finally:
         app.dependency_overrides.pop(get_settings, None)
@@ -690,7 +692,7 @@ def test_sign_in_explains_a_missing_credentials_table(client, monkeypatch):
 
     monkeypatch.setattr(TestSession.class_, "get", missing_table)
     try:
-        response = client.post("/api/admin/login", json={"password": "secret"})
+        response = client.post("/api/admin/login", json={"username": "admin", "password": "secret"})
     finally:
         app.dependency_overrides.pop(get_settings, None)
     assert response.status_code == 500
@@ -740,9 +742,194 @@ def test_nonlocal_events_cannot_be_edited_from_admin(admin):
 
 def test_sign_in_cookie_ends_with_the_browser_and_sign_out_removes_it(admin):
     cookie = admin.post(
-        "/api/admin/login", json={"password": "correct horse battery"}
+        "/api/admin/login", json={"username": "admin", "password": "correct horse battery"}
     ).headers["set-cookie"].lower()
     assert "max-age" not in cookie and "expires" not in cookie
     assert admin.get("/api/admin/me").status_code == 200
     admin.post("/api/admin/logout")
     assert admin.get("/api/admin/me").status_code == 401
+
+
+MAIN_PASSWORD = "correct horse battery"
+
+
+def _login(client, username, password):
+    return client.post("/api/admin/login", json={"username": username, "password": password})
+
+
+@pytest.fixture()
+def staff(admin):
+    """Signed in as staff account 1, "maria". `admin` is the same client."""
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, admin_password=MAIN_PASSWORD, admin_secret="signing-secret"
+    )
+    assert _login(admin, "admin", MAIN_PASSWORD).status_code == 200
+    created = admin.post(
+        "/api/admin/accounts",
+        json={"username": " Maria ", "display_name": "Maria Santos", "password": "first-pass"},
+    )
+    assert created.status_code == 201
+    assert created.json() == {
+        "id": 1, "username": "maria", "display_name": "Maria Santos", "role": "staff", "is_active": True,
+    }
+    assert _login(admin, "MARIA", "first-pass").json()["role"] == "staff"
+    return admin
+
+
+def test_staff_can_edit_content_but_not_accounts_rooms_or_buildings(staff):
+    building = staff.get("/api/admin/buildings").json()[0]["id"]
+    office = staff.get("/api/admin/services").json()[0]["id"]
+    event = {"title": "Fair", "starts_at": "2099-01-05T09:00:00"}
+    assert staff.post("/api/admin/events", json=event).status_code == 201
+    assert staff.post(
+        f"/api/admin/services/offices/{office}/services", json={"title": "ID"}
+    ).status_code == 201
+    assert staff.post(
+        "/api/admin/directory/offices", json={"building_id": building, "name": "New Office"}
+    ).status_code == 201
+
+    room = staff.get("/api/admin/directory/rooms").json()[0]["id"]
+    for method, path, body in [
+        ("PATCH", f"/buildings/{building}", {"name": "Hacked"}),
+        ("POST", "/directory/rooms", {"building_id": building, "name": "Hacked"}),
+        ("PATCH", f"/directory/rooms/{room}", {"name": "Hacked"}),
+        ("DELETE", f"/directory/rooms/{room}", None),
+        ("GET", "/accounts", None),
+        ("POST", "/accounts", {"username": "eve", "display_name": "Eve", "password": "first-pass"}),
+        ("PATCH", "/accounts/1", {"role": "main_admin"}),
+        ("POST", "/accounts/1/password", {"password": "first-pass"}),
+        ("GET", "/log", None),
+    ]:
+        assert staff.request(method, f"/api/admin{path}", json=body).status_code == 403, path
+
+
+def test_turning_an_account_off_signs_it_out_at_once(staff):
+    cookie = staff.cookies.get(admin_auth.COOKIE)
+    _login(staff, "admin", MAIN_PASSWORD)
+    assert staff.patch("/api/admin/accounts/1", json={"is_active": False}).status_code == 200
+    staff.cookies.clear()
+    headers = {"Cookie": f"{admin_auth.COOKIE}={cookie}"}
+    assert staff.get("/api/admin/me", headers=headers).status_code == 401
+    assert _login(staff, "maria", "first-pass").status_code == 403
+    assert _login(staff, "maria", "wrong").status_code == 401
+
+    _login(staff, "admin", MAIN_PASSWORD)
+    staff.patch("/api/admin/accounts/1", json={"is_active": True})
+    staff.cookies.clear()
+    assert staff.get("/api/admin/me", headers=headers).status_code == 401  # the old sign-in stays dead
+    assert _login(staff, "maria", "first-pass").status_code == 200
+
+
+def test_main_admin_resets_a_staff_password(staff):
+    cookie = staff.cookies.get(admin_auth.COOKIE)
+    _login(staff, "admin", MAIN_PASSWORD)
+    assert staff.post("/api/admin/accounts/1/password", json={"password": "second-pass"}).status_code == 204
+    staff.cookies.clear()
+    assert staff.get(
+        "/api/admin/me", headers={"Cookie": f"{admin_auth.COOKIE}={cookie}"}
+    ).status_code == 401
+    assert _login(staff, "maria", "first-pass").status_code == 401
+    assert _login(staff, "maria", "second-pass").status_code == 200
+
+
+@pytest.mark.parametrize("username, old", [("maria", "first-pass"), ("admin", MAIN_PASSWORD)])
+def test_own_password_change_keeps_this_sign_in_and_ends_others(staff, username, old):
+    _login(staff, username, old)
+    other = staff.cookies.get(admin_auth.COOKIE)
+    body = {"current_password": "wrong", "new_password": "brand-new-pass"}
+    assert staff.post("/api/admin/me/password", json=body).status_code == 422
+    body["current_password"] = old
+    assert staff.post("/api/admin/me/password", json=body).status_code == 204
+    assert staff.get("/api/admin/me").json()["username"] == username
+    staff.cookies.clear()
+    assert staff.get(
+        "/api/admin/me", headers={"Cookie": f"{admin_auth.COOKIE}={other}"}
+    ).status_code == 401
+    assert _login(staff, username, old).status_code == 401
+    assert _login(staff, username, "brand-new-pass").status_code == 200
+
+
+def test_change_log_shows_who_changed_what(staff):
+    office = staff.get("/api/admin/services").json()[0]["id"]
+    staff.put(f"/api/admin/services/offices/{office}", json={
+        "building_id": None, "room_or_floor": "Window 2", "open_hour": 8, "close_hour": 16.5,
+        "open_days": [1, 2, 3, 4, 5],
+    })
+    service = staff.get("/api/admin/services").json()[0]["services"][0]
+    body = {key: service[key] for key in ("title", "description", "requirements", "processing_time", "fee_note")}
+    path = f"/api/admin/services/{service['id']}"
+    staff.put(path, json=body)  # nothing changed, so nothing is logged
+    staff.put(path, json={**body, "requirements": ["Student ID"]})
+    staff.delete(path)
+    assert staff.put(path, json=body).status_code == 404  # a refused edit is not logged
+
+    _login(staff, "admin", MAIN_PASSWORD)
+    staff.post("/api/admin/accounts/1/password", json={"password": "second-pass"})
+    log = staff.get("/api/admin/log?username=maria").json()
+    assert [(entry["action"], entry["item_type"]) for entry in log] == [
+        ("Deleted", "service"), ("Edited", "service"), ("Edited", "office hours"),
+    ]
+    assert log[1]["display_name"] == "Maria Santos"
+    assert log[1]["changes"] == [
+        {"field": "Requirements", "from": "Student ID\nRequest form", "to": "Student ID"}
+    ]
+    assert {"field": "Building", "from": "IT Building", "to": ""} in log[2]["changes"]
+    assert log[0]["created_at"].endswith(("Z", "+00:00"))
+    assert [e["id"] for e in staff.get(f"/api/admin/log?username=maria&before={log[1]['id']}").json()] == [log[2]["id"]]
+
+    everything = staff.get("/api/admin/log").text
+    assert "Reset password" in everything
+    for secret in ("first-pass", "second-pass", "pbkdf2"):
+        assert secret not in everything
+
+
+def test_public_requests_are_not_logged(client):
+    client.post("/api/chat", json={"question": "Where is the registrar?"})
+    with TestSession() as db:
+        assert db.query(AdminChangeLog).count() == 0
+
+
+def test_account_rules(staff):
+    new = {"username": "ben", "display_name": "Ben", "password": "first-pass", "role": "main_admin"}
+    _login(staff, "admin", MAIN_PASSWORD)
+    for username, status in [("admin", 409), ("Maria", 409), ("a b", 422), ("ben", 201)]:
+        assert staff.post("/api/admin/accounts", json={**new, "username": username}).status_code == status
+    assert staff.patch("/api/admin/accounts/0", json={"is_active": False}).status_code == 409
+    _login(staff, "ben", "first-pass")
+    assert staff.patch("/api/admin/accounts/2", json={"is_active": False}).status_code == 409  # own
+    assert staff.patch("/api/admin/accounts/0", json={"is_active": False}).status_code == 404  # built in
+    assert staff.patch("/api/admin/accounts/1", json={"display_name": " "}).status_code == 422
+
+
+def test_accounts_need_a_signing_secret(admin):
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, admin_password=MAIN_PASSWORD
+    )
+    response = admin.post(
+        "/api/admin/accounts",
+        json={"username": "maria", "display_name": "Maria", "password": "first-pass"},
+    )
+    assert response.status_code == 409
+    assert "ADMIN_SECRET" in response.json()["detail"]["message"]
+
+
+def test_signing_in_to_your_own_account_does_not_buy_more_guesses(staff):
+    for _ in range(admin_auth.MAX_FAILS - 1):
+        assert _login(staff, "admin", "guess").status_code == 401
+    assert _login(staff, "maria", "first-pass").status_code == 200
+    assert _login(staff, "admin", "guess").status_code == 401
+    assert _login(staff, "admin", MAIN_PASSWORD).status_code == 429
+
+
+def test_sign_in_explains_missing_account_tables(client):
+    app.dependency_overrides[get_settings] = lambda: Settings(admin_password="secret")
+    admin_auth._fails.clear()
+
+    class NoTables(TestSession.class_):
+        def scalar(self, *_args, **_kwargs):
+            raise ProgrammingError("SELECT", {}, Exception("no such table"))
+
+    app.dependency_overrides[get_db] = lambda: NoTables(bind=engine)
+    response = _login(client, "admin", "secret")
+    assert response.status_code == 500
+    assert "add_admin_accounts.sql" in response.json()["detail"]["message"]

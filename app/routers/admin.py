@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import Settings, get_settings
 from app.database import get_db
 from app.models.entities import (
+    AdminAccount,
+    AdminChangeLog,
     AdminCredential,
     AdminPasswordReset,
     Building,
@@ -27,8 +29,13 @@ from app.models.entities import (
     ServiceGuide,
 )
 from app.schemas.admin import (
+    AccountIn,
+    AccountOut,
+    AccountPasswordIn,
+    AccountPatch,
     BuildingAdminOut,
     BuildingPatch,
+    ChangeLogOut,
     DirectoryOfficeAdminOut,
     DirectoryOfficeIn,
     DirectoryOfficePatch,
@@ -46,12 +53,14 @@ from app.schemas.admin import (
     AdminPasswordResetRequestIn,
     AdminPasswordResetIn,
     LoginIn,
+    MeOut,
     OfficeHoursIn,
+    OwnPasswordIn,
     ServiceAdminIn,
     ServiceAdminOut,
     ServiceOfficeAdminOut,
 )
-from app.services import events_provider, google_calendar
+from app.services import change_log, events_provider, google_calendar
 from app.services.admin_recovery import (
     AdminRecoveryEmailError,
     recovery_email_configured,
@@ -69,6 +78,9 @@ _GUIDE_STEPS = TypeAdapter(list[GuideStepAdmin])
 _TEXT_COLUMN_BYTES = 65_535  # MySQL TEXT
 router = APIRouter(prefix="/admin", tags=["admin"])
 guarded = APIRouter(dependencies=[Depends(auth.require_admin)])
+# Accounts, the change log, and the map's own data (buildings and rooms).
+main_only = APIRouter(dependencies=[Depends(auth.require_main_admin)])
+_LOG_PAGE = 100
 
 
 def problem(status: int, message: str, field: str | None = None) -> HTTPException:
@@ -292,14 +304,28 @@ def delete_admin_service(service_id: int, db: Session = Depends(get_db)) -> None
     db.commit()
 
 
-@router.post("/login")
+def _set_session(
+    request: Request, response: Response, settings: Settings, admin: auth.Admin
+) -> None:
+    # No max_age: the browser drops the cookie when it closes. The token still expires by itself.
+    response.set_cookie(
+        auth.COOKIE,
+        auth.make_token(settings, auth_version=admin.auth_version, account_id=admin.id),
+        httponly=True,
+        samesite="strict",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+
+
+@router.post("/login", response_model=MeOut)
 def login(
     body: LoginIn,
     request: Request,
     response: Response,
     settings: Settings = Depends(get_settings),
     db: Session = Depends(get_db),
-) -> dict[str, bool]:
+) -> auth.Admin:
     credential = auth.load_credential(db)
     if not settings.admin_password and credential is None:
         raise problem(503, "The admin page is switched off. Set ADMIN_PASSWORD in .env.")
@@ -308,22 +334,32 @@ def login(
     ip = request.client.host if request.client else "?"
     if auth.too_many_fails(ip):
         raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "password")
-    stored_hash = credential.password_hash if credential else None
-    if not auth.password_ok(settings, body.password, stored_hash):
-        auth.record_fail(ip)
-        raise problem(401, "That password is not right.", "password")
-    auth.clear_fails(ip)
-    auth_version = credential.auth_version if credential else 0
-    # No max_age: the browser drops the cookie when it closes. The token still expires by itself.
-    response.set_cookie(
-        auth.COOKIE,
-        auth.make_token(settings, auth_version=auth_version),
-        httponly=True,
-        samesite="strict",
-        secure=request.url.scheme == "https",
-        path="/",
-    )
-    return {"ok": True}
+    username = body.username.strip().lower()
+    account = auth.load_account(db, username)  # also for "admin": reports a database not yet updated
+    if username == auth.BUILT_IN_USERNAME:
+        stored_hash = credential.password_hash if credential else None
+        correct = auth.password_ok(settings, body.password, stored_hash)
+    else:
+        correct = auth.account_password_ok(account, body.password)
+    if not correct:
+        auth.record_fail(ip, username)
+        raise problem(401, "That username or password is not right.", "password")
+    auth.clear_fails(ip, username)
+    if username == auth.BUILT_IN_USERNAME:
+        admin = auth.built_in_admin(credential)
+    elif not account.is_active:
+        raise problem(403, "This account is turned off. Ask the main admin.")
+    else:
+        _need_secret(settings)
+        admin = auth.account_admin(account)
+    _set_session(request, response, settings, admin)
+    return admin
+
+
+def _need_secret(settings: Settings) -> None:
+    # Without it, cookies are signed with the main password, which staff could then guess offline.
+    if not settings.admin_secret:
+        raise problem(409, "Set ADMIN_SECRET in .env on the server and restart it first.")
 
 
 def _send_reset_email(settings: Settings, code: str) -> None:
@@ -416,6 +452,17 @@ def reset_password(
         db.commit()
         raise problem(400, "The code is incorrect or has expired. Request a new one.")
 
+    credential = _save_built_in_password(db, body.new_password)
+    db.delete(reset)
+    db.execute(delete(AdminPasswordReset))
+    db.info["admin"] = auth.built_in_admin(credential)
+    change_log.record(db, "Reset password by email", "account", auth.BUILT_IN_USERNAME)
+    db.commit()
+    return {"ok": True}
+
+
+def _save_built_in_password(db: Session, password: str) -> AdminCredential:
+    """Replaces ADMIN_PASSWORD from .env, and signs out every built-in admin session."""
     credential = db.scalar(
         select(AdminCredential)
         .where(AdminCredential.id == 1)
@@ -424,18 +471,14 @@ def reset_password(
     if credential is None:
         credential = AdminCredential(
             id=1,
-            password_hash=auth.hash_password(body.new_password),
+            password_hash=auth.hash_password(password),
             auth_version=1,
         )
         db.add(credential)
     else:
-        credential.password_hash = auth.hash_password(body.new_password)
+        credential.password_hash = auth.hash_password(password)
         credential.auth_version += 1
-
-    db.delete(reset)
-    db.execute(delete(AdminPasswordReset))
-    db.commit()
-    return {"ok": True}
+    return credential
 
 
 @router.post("/logout")
@@ -444,9 +487,124 @@ def logout(response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
-@guarded.get("/me")
-def me() -> dict[str, bool]:
-    return {"ok": True}
+@guarded.get("/me", response_model=MeOut)
+def me(admin: auth.Admin = Depends(auth.require_admin)) -> auth.Admin:
+    return admin
+
+
+@guarded.post("/me/password", status_code=204)
+def change_own_password(
+    body: OwnPasswordIn,
+    request: Request,
+    response: Response,
+    admin: auth.Admin = Depends(auth.require_admin),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> None:
+    _need_secret(settings)
+    ip = request.client.host if request.client else "?"
+    if auth.too_many_fails(ip):
+        raise problem(429, "Too many wrong passwords. Wait 5 minutes and try again.", "current_password")
+    if admin.id:
+        account = db.get(AdminAccount, admin.id)
+        correct = auth.account_password_ok(account, body.current_password)
+    else:
+        credential = auth.load_credential(db)
+        correct = auth.password_ok(
+            settings, body.current_password, credential.password_hash if credential else None
+        )
+    if not correct:
+        auth.record_fail(ip, admin.username)
+        raise problem(422, "That is not your current password.", "current_password")
+    auth.clear_fails(ip, admin.username)
+    if admin.id:
+        account.password_hash = auth.hash_password(body.new_password)
+        account.auth_version += 1
+        admin = auth.account_admin(account)
+    else:
+        admin = auth.built_in_admin(_save_built_in_password(db, body.new_password))
+    change_log.record(db, "Changed own password", "account", admin.username)
+    db.commit()
+    _set_session(request, response, settings, admin)  # stay signed in here, signed out elsewhere
+
+
+@main_only.get("/accounts", response_model=list[AccountOut])
+def list_accounts(db: Session = Depends(get_db)) -> list[AccountOut]:
+    built_in = MeOut.model_validate(auth.built_in_admin(None)).model_dump()
+    accounts = db.scalars(select(AdminAccount).order_by(AdminAccount.display_name))
+    return [
+        AccountOut(id=0, is_active=True, **built_in),
+        *(AccountOut.model_validate(account) for account in accounts),
+    ]
+
+
+@main_only.post("/accounts", response_model=AccountOut, status_code=201)
+def add_account(
+    body: AccountIn, settings: Settings = Depends(get_settings), db: Session = Depends(get_db)
+) -> AdminAccount:
+    _need_secret(settings)
+    if body.username == auth.BUILT_IN_USERNAME or auth.load_account(db, body.username):
+        raise problem(409, "That username is taken. Choose another.", "username")
+    account = AdminAccount(
+        **body.model_dump(exclude={"password"}),
+        password_hash=auth.hash_password(body.password),
+        is_active=True,
+    )
+    db.add(account)
+    db.commit()
+    return account
+
+
+def _other_account(db: Session, account_id: int, admin: auth.Admin) -> AdminAccount:
+    if account_id == admin.id:
+        raise problem(409, "You cannot do this to your own account.")
+    account = db.get(AdminAccount, account_id)
+    if not account:
+        _missing("Account")
+    return account
+
+
+@main_only.patch("/accounts/{account_id}", response_model=AccountOut)
+def edit_account(
+    account_id: int,
+    body: AccountPatch,
+    admin: auth.Admin = Depends(auth.require_admin),
+    db: Session = Depends(get_db),
+) -> AdminAccount:
+    account = _other_account(db, account_id, admin)
+    for key, value in body.model_dump(exclude_none=True).items():
+        setattr(account, key, value)
+    if body.is_active is False:
+        account.auth_version += 1  # turning it on again must not revive an old sign-in
+    db.commit()
+    return account
+
+
+@main_only.post("/accounts/{account_id}/password", status_code=204)
+def reset_account_password(
+    account_id: int,
+    body: AccountPasswordIn,
+    admin: auth.Admin = Depends(auth.require_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    account = _other_account(db, account_id, admin)
+    account.password_hash = auth.hash_password(body.password)
+    account.auth_version += 1
+    change_log.record(db, "Reset password", "account", account.username)
+    db.commit()
+
+
+@main_only.get("/log", response_model=list[ChangeLogOut])
+def list_changes(
+    username: str | None = None, before: int | None = None, db: Session = Depends(get_db)
+) -> list[AdminChangeLog]:
+    """Newest first, 100 at a time. `before` is the id of the oldest entry already shown."""
+    statement = select(AdminChangeLog).order_by(AdminChangeLog.id.desc()).limit(_LOG_PAGE)
+    if username is not None:
+        statement = statement.where(AdminChangeLog.username == username)
+    if before is not None:
+        statement = statement.where(AdminChangeLog.id < before)
+    return list(db.scalars(statement))
 
 
 def _building_out(db: Session, building: Building) -> BuildingAdminOut:
@@ -486,7 +644,7 @@ def list_buildings(db: Session = Depends(get_db)) -> list[BuildingAdminOut]:
     ]
 
 
-@guarded.patch("/buildings/{building_id}", response_model=BuildingAdminOut)
+@main_only.patch("/buildings/{building_id}", response_model=BuildingAdminOut)
 def edit_building(
     building_id: int, body: BuildingPatch, db: Session = Depends(get_db)
 ) -> BuildingAdminOut:
@@ -547,7 +705,7 @@ def list_directory_rooms(
     return [_directory_room_out(room) for room in rooms]
 
 
-@guarded.post(
+@main_only.post(
     "/directory/rooms", response_model=DirectoryRoomAdminOut, status_code=201
 )
 def add_directory_room(
@@ -561,7 +719,7 @@ def add_directory_room(
     return _directory_room_out(room)
 
 
-@guarded.patch(
+@main_only.patch(
     "/directory/rooms/{room_id}", response_model=DirectoryRoomAdminOut
 )
 def edit_directory_room(
@@ -581,7 +739,7 @@ def edit_directory_room(
     return _directory_room_out(room)
 
 
-@guarded.delete("/directory/rooms/{room_id}", status_code=204)
+@main_only.delete("/directory/rooms/{room_id}", status_code=204)
 def delete_directory_room(room_id: int, db: Session = Depends(get_db)) -> None:
     room = db.get(BuildingDirectoryRoom, room_id)
     if not room:
@@ -839,6 +997,17 @@ def delete_event(event_id: int, db: Session = Depends(get_db)) -> None:
     db.commit()
 
 
+def _google_changes(body: EventIn) -> list[dict[str, str]]:
+    """The values sent. The old ones are only in Google Calendar."""
+    values = {
+        "Starts": body.starts_at.strftime("%b %d, %Y %I:%M %p"),
+        "Ends": body.ends_at.strftime("%b %d, %Y %I:%M %p") if body.ends_at else "",
+        "Place": body.location_text or "",
+        "Details": body.description or "",
+    }
+    return [{"field": field, "from": "", "to": value} for field, value in values.items() if value]
+
+
 @guarded.post("/events/google-calendar", status_code=201)
 def add_google_calendar_event(
     body: EventIn,
@@ -858,10 +1027,13 @@ def add_google_calendar_event(
                 "location_text",
             )
         body = body.model_copy(update={"location_text": location})
+    change_log.record(db, "Added", "Google Calendar event", body.title, _google_changes(body))
+    db.flush()  # a log that cannot be written must stop the change; Google cannot be rolled back
     try:
         google_calendar.create_event(settings, body)
     except GoogleCalendarWriteError as exc:
         raise problem(exc.status_code, str(exc)) from exc
+    db.commit()
     events_provider.invalidate_events_cache("google_calendar")
 
 
@@ -870,11 +1042,16 @@ def edit_google_calendar_event(
     event_id: str,
     body: EventIn,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> None:
+    google_id = _google_event_id(event_id, settings)
+    change_log.record(db, "Edited", "Google Calendar event", body.title, _google_changes(body))
+    db.flush()
     try:
-        google_calendar.update_event(settings, _google_event_id(event_id, settings), body)
+        google_calendar.update_event(settings, google_id, body)
     except GoogleCalendarWriteError as exc:
         raise problem(exc.status_code, str(exc)) from exc
+    db.commit()
     events_provider.invalidate_events_cache("google_calendar")
 
 
@@ -882,12 +1059,19 @@ def edit_google_calendar_event(
 def delete_google_calendar_event(
     event_id: str,
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> None:
+    google_id = _google_event_id(event_id, settings)
+    # shortcut: only the id is known here; read the event from Google first to log its title.
+    change_log.record(db, "Deleted", "Google Calendar event", f"ID {google_id}")
+    db.flush()
     try:
-        google_calendar.delete_event(settings, _google_event_id(event_id, settings))
+        google_calendar.delete_event(settings, google_id)
     except GoogleCalendarWriteError as exc:
         raise problem(exc.status_code, str(exc)) from exc
+    db.commit()
     events_provider.invalidate_events_cache("google_calendar")
 
 
 router.include_router(guarded)
+router.include_router(main_only)
