@@ -262,6 +262,17 @@ class AdminChangeLog(Base):
     changes: Mapped[list[dict[str, str]]] = mapped_column(JSON)
 
 
+class AdminRecoveryEmail(Base):
+    """One row, set on the admin page. It replaces ADMIN_RECOVERY_EMAIL from .env."""
+
+    __tablename__ = "admin_recovery_email"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    # Made with ADMIN_SECRET, so the server reset, which changes the secret, also drops this address.
+    signature: Mapped[str] = mapped_column(String(64))
+
+
 class AdminPasswordReset(Base):
     __tablename__ = "admin_password_reset_tokens"
 

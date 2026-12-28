@@ -799,6 +799,8 @@ def test_staff_can_edit_content_but_not_accounts_rooms_or_buildings(staff):
         ("PATCH", "/accounts/1", {"role": "main_admin"}),
         ("POST", "/accounts/1/password", {"password": "first-pass"}),
         ("GET", "/log", None),
+        ("GET", "/recovery-email", None),
+        ("PUT", "/recovery-email", {"email": "eve@example.edu", "current_password": "first-pass"}),
     ]:
         assert staff.request(method, f"/api/admin{path}", json=body).status_code == 403, path
 
@@ -933,3 +935,53 @@ def test_sign_in_explains_missing_account_tables(client):
     response = _login(client, "admin", "secret")
     assert response.status_code == 500
     assert "add_admin_accounts.sql" in response.json()["detail"]["message"]
+
+
+def test_main_admin_changes_the_recovery_email(admin, monkeypatch):
+    def use(secret):
+        app.dependency_overrides[get_settings] = lambda: Settings(
+            _env_file=None, admin_password=MAIN_PASSWORD, admin_secret=secret,
+            admin_recovery_email="old@example.edu", admin_smtp_host="smtp.example.edu",
+            admin_smtp_from_email="navigator@example.edu",
+        )
+        admin_auth._recovery_attempts.clear()
+        assert _login(admin, "admin", MAIN_PASSWORD).status_code == 200
+
+    codes, warned = [], []
+    monkeypatch.setattr(
+        admin_router, "send_password_reset_email",
+        lambda settings, code: codes.append((settings.admin_recovery_email, code)),
+    )
+    monkeypatch.setattr(
+        admin_router, "send_recovery_email_changed",
+        lambda settings, username: warned.append((settings.admin_recovery_email, username)),
+    )
+    use("signing-secret")
+    url = "/api/admin/recovery-email"
+    assert admin.get(url).json() == {"email": "old@example.edu", "mail_ready": True}
+    admin.post("/api/admin/forgot-password", json={"email": "old@example.edu"})
+
+    body = {"email": "new@example.edu", "current_password": "wrong"}
+    refused = admin.put(url, json=body)
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["field"] == "current_password"
+    assert admin.get(url).json()["email"] == "old@example.edu"
+    assert admin.put(url, json={**body, "email": "no", "current_password": MAIN_PASSWORD}).status_code == 422
+    assert admin.put(url, json={**body, "current_password": MAIN_PASSWORD}).status_code == 204
+    assert admin.get(url).json()["email"] == "new@example.edu"
+    assert warned == [("old@example.edu", "admin")]
+    entry = admin.get("/api/admin/log").json()[0]
+    assert entry["action"] == "Changed recovery email"
+    assert entry["changes"] == [
+        {"field": "Recovery email", "from": "old@example.edu", "to": "new@example.edu"}
+    ]
+
+    reset = {"code": codes[0][1], "new_password": "brand-new-pass", "confirm_password": "brand-new-pass"}
+    for email in ("old@example.edu", "new@example.edu"):  # the code sent before the change is dead
+        assert admin.post("/api/admin/reset-password", json={**reset, "email": email}).status_code == 400
+    for email in ("old@example.edu", "new@example.edu"):
+        admin.post("/api/admin/forgot-password", json={"email": email})
+    assert [address for address, _ in codes] == ["old@example.edu", "new@example.edu"]
+
+    use("changed-by-the-server-reset")  # the address from .env applies again
+    assert admin.get(url).json()["email"] == "old@example.edu"

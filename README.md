@@ -268,12 +268,18 @@ Turning an account off or resetting its password signs it out at once. Everyone 
 password with the Password button. The change log keeps the values before and after each edit; for
 Google Calendar events it keeps only the values sent, or the event ID for a deletion.
 
+**Recovery email:** a main admin changes it with the Recovery email button on the Accounts page, after
+entering their own password. The saved address replaces `ADMIN_RECOVERY_EMAIL`, cancels any code
+already sent, is written to the change log, and the old address gets a warning email if the mail
+server is set up. It is tied to `ADMIN_SECRET`: changing that secret brings back the address in `.env`.
+
 **Upgrading from the shared password:** back up the database, set `ADMIN_SECRET` in `.env` if it is
-empty, run `database/add_admin_accounts.sql` (it adds two tables and changes no existing data), and
+empty, run `database/add_admin_accounts.sql` (it adds three tables and changes no existing data; rerun it if you ran an earlier copy), and
 restart. Sign in as `admin` with the password you already use, add an account for each person, then
 change the `admin` password, because everyone who knew the shared one could still use it.
 
-**Locked out of `admin`:** set a new `ADMIN_PASSWORD` and `ADMIN_SECRET` in `.env`, run
+**Locked out of `admin`:** set a new `ADMIN_PASSWORD` and `ADMIN_SECRET` and the right
+`ADMIN_RECOVERY_EMAIL` in `.env`, run
 `DELETE FROM admin_credentials; DELETE FROM admin_password_reset_tokens;`, and restart. This signs
 everyone out and keeps the other accounts. After a break-in, also turn off any account you do not recognize.
 
@@ -287,8 +293,8 @@ everyone out and keeps the other accounts. After a break-in, also turn off any a
    migration instead of dropping those records. Existing databases must also run
    `database/migrate_faculty_profiles.sql` to add the profile-detail columns before deployment.
    Run or rerun `database/add_admin_password_recovery.sql` to add the recovery tables and code
-   attempt counter (safe to rerun). Run `database/add_admin_accounts.sql` to add the account and
-   change log tables (safe to rerun).
+   attempt counter (safe to rerun). Run `database/add_admin_accounts.sql` to add the account,
+   change log and recovery email tables (safe to rerun).
 2. Set `ADMIN_PASSWORD` in `.env` to a long, unique bootstrap password. The admin API remains
    disabled when it is empty and no reset password has been saved. Set `ADMIN_SECRET` to a long,
    random secret to independently sign session cookies; it is required for email recovery and

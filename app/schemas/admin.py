@@ -112,6 +112,15 @@ class OwnPasswordIn(BaseModel):
     new_password: NewPassword
 
 
+class RecoveryEmailIn(AdminPasswordResetRequestIn):
+    current_password: str = Field(max_length=200)
+
+
+class RecoveryEmailOut(BaseModel):
+    email: str
+    mail_ready: bool
+
+
 class ChangeLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

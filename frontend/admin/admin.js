@@ -1416,6 +1416,12 @@ function accountCells(account) {
     power.addEventListener('click', () => switchAccount(account));
     actions.append(editButton(account.display_name, () => editAccount(account)), reset, power);
   }
+  if (!account.id) {
+    const email = withIcon('pencil', 'Recovery email', 'btn btn--small', 16);
+    email.setAttribute('aria-label', 'Change the recovery email of the admin account');
+    email.addEventListener('click', editRecoveryEmail);
+    actions.append(email);
+  }
   const note = [own && 'You', !account.id && 'Built in, cannot be turned off'].filter(Boolean).join(' · ');
   return [
     named('user-cog', account.display_name, note), account.username, roleName(account.role),
@@ -1469,6 +1475,29 @@ async function switchAccount(account) {
     toast(account.is_active ? 'Account turned off.' : 'Account turned on.');
     show('accounts');
   } catch (error) { toast(error.message, 'error'); }
+}
+
+async function editRecoveryEmail() {
+  let current;
+  try { current = await api('GET', '/recovery-email'); }
+  catch (error) { toast(error.message, 'error'); return; }
+  const saved = await formDialog({
+    title: 'Change recovery email', okLabel: 'Save email',
+    fields: [
+      { name: 'current', label: 'Current recovery email', value: current.email || 'Not set', readonly: true },
+      {
+        name: 'email', label: 'New recovery email', type: 'email', maxlength: 254, autocomplete: 'off',
+        hint: `Password reset codes for the "admin" account go here. Use an office email.${current.mail_ready ? '' : ' Codes cannot be sent yet, because the mail server is not set up in .env.'}`,
+      },
+      { name: 'current_password', label: 'Your password', type: 'password', maxlength: 200, autocomplete: 'current-password', hint: `The password of the account you are using now (${me.username}).` },
+    ],
+    validate: (v) => {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) return { field: 'email', message: 'Enter a valid email address.' };
+      if (!v.current_password) return { field: 'current_password', message: 'Enter your password.' };
+    },
+    submit: (v) => api('PUT', '/recovery-email', { email: v.email, current_password: v.current_password }),
+  });
+  if (saved) toast('Recovery email saved.');
 }
 
 const LOG_PAGE = 100;                          // the server sends this many entries at a time
